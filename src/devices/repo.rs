@@ -54,18 +54,6 @@ impl DeviceStore {
             device.last_seen = Some(telemetry);
         }
     }
-
-    /// Advance the device's screen index (DOWN button). Returns the new index.
-    pub fn advance_screen(&self, token_hash: &str, screen_count: u8) -> u8 {
-        let mut guard = self.inner.lock().unwrap();
-        match guard.get_mut(token_hash) {
-            Some(device) if screen_count > 0 => {
-                device.screen_index = (device.screen_index + 1) % screen_count;
-                device.screen_index
-            }
-            _ => 0,
-        }
-    }
 }
 
 impl Default for DeviceStore {

@@ -4,9 +4,10 @@ version = "0.1.0"
 edition = "2024"
 
 # Deps kept minimal (see workspace CLAUDE.md). The screen is rendered in-process
-# with a hand-rolled grayscale canvas + 1bpp packer, so no image/font crate is
-# pulled in. Storage and upstream HTTP (sqlx, reqwest) are added when those seams
-# are wired to real backends — see the TODOs in devices/repo.rs and data/.
+# with a hand-rolled grayscale canvas + 1bpp packer, so no font crate is pulled
+# in. `png` is only there to read the designed screens in src/render/screens.
+# Storage and upstream HTTP (sqlx, reqwest) are added when those seams are wired
+# to real backends — see the TODOs in devices/repo.rs and data/.
 [dependencies]
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
@@ -17,3 +18,4 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 rand = "0.8"
+png = "0.18"

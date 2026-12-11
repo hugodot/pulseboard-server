@@ -21,8 +21,6 @@ pub struct Device {
     /// SHA-256 of the bearer token, hex-encoded. The token itself is never stored.
     pub token_hash: String,
     pub state: DeviceState,
-    /// Which screen index the device last advanced to (DOWN button cycling).
-    pub screen_index: u8,
     /// Last reported telemetry, for dashboards/ops. Not read by the device.
     pub last_seen: Option<Telemetry>,
 }
@@ -33,7 +31,6 @@ impl Device {
             mac,
             token_hash,
             state,
-            screen_index: 0,
             last_seen: None,
         }
     }

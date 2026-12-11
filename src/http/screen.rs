@@ -11,10 +11,10 @@ use axum::response::Response;
 use crate::devices::model::DeviceState;
 use crate::devices::token;
 use crate::error::{AppError, AppResult};
-use crate::http::extract::{DeviceHeaders, WakeReason};
+use crate::http::extract::DeviceHeaders;
 use crate::refresh;
-use crate::render::screens::selector::{self, PAIRED_SCREEN_COUNT};
-use crate::render::{self};
+use crate::render::screens::selector;
+use crate::render::{self, screens};
 use crate::state::AppState;
 use crate::etag;
 
@@ -37,37 +37,34 @@ pub async fn screen(State(state): State<AppState>, headers: DeviceHeaders) -> Ap
         .devices
         .record_telemetry(&token_hash, headers.telemetry.clone());
 
-    // 3. DOWN button advances to the next screen; otherwise keep the current one.
-    let screen_index = if headers.wake_reason == WakeReason::ButtonNext {
-        state.devices.advance_screen(&token_hash, PAIRED_SCREEN_COUNT)
-    } else {
-        device.screen_index
-    };
-
-    // 4. Resolve shop + metrics (from cache, never upstream on this path).
+    // 3. Resolve shop + metrics (from cache, never upstream on this path).
     let (shop, metrics) = match &device.state {
         DeviceState::Paired { shop } => (Some(shop.clone()), Some(state.metrics.get(shop))),
         _ => (None, None),
     };
 
-    // 5. Select and render.
-    let view = selector::select(&device.state, &device.mac, screen_index, metrics);
-    let bytes = render::render(&view);
+    // 4. Select and render. For now every device gets the first designed
+    //    screen (a PNG in render/screens); the drawn view is only the fallback.
+    let view = selector::select(&device.state, &device.mac, metrics);
+    let bytes = screens::first_image().unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "no designed screen, sending the drawn one");
+        render::render(&view).to_vec()
+    });
     let etag = etag::of(&bytes);
     let refresh_seconds = refresh::seconds_for(shop.as_deref(), state.config.default_refresh_seconds);
 
-    // 6. If the panel already shows this exact image, say so — no flash.
+    // 5. If the panel already shows this exact image, say so — no flash.
     if etag::matches(headers.if_none_match.as_deref(), &etag) {
         return build_304(&etag, refresh_seconds);
     }
 
-    // 7. Ship the screen. Sized body ⇒ Content-Length, no chunked encoding.
+    // 6. Ship the screen. Sized body ⇒ Content-Length, no chunked encoding.
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "application/octet-stream")
         .header(header::ETAG, &etag)
         .header("x-refresh-seconds", refresh_seconds.to_string())
-        .body(Body::from(bytes.to_vec()))
+        .body(Body::from(bytes))
         .map_err(|e| AppError::Internal(e.to_string()))
 }
 
