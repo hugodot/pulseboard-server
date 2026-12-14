@@ -8,7 +8,6 @@
 //! Wednesday 9 December 2026 at 14:30. The designs show them, the fixture
 //! warehouse is built to produce them, and the tests hold the two together.
 
-pub mod ad_return;
 pub mod best_sellers;
 pub mod compute;
 pub mod conversion;
@@ -25,7 +24,6 @@ pub mod time;
 pub mod topics;
 pub mod where_is_it;
 
-pub use ad_return::AdReturn;
 pub use best_sellers::{BestSellers, Seller};
 pub use conversion::Conversion;
 pub use customers::Customers;
@@ -41,7 +39,7 @@ pub use where_is_it::WhereIsIt;
 
 use serde::{Deserialize, Serialize};
 
-/// The twelve data screens. The order here is the numbering in the designs.
+/// The eleven data screens, in the order they are numbered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ScreenKind {
@@ -55,12 +53,11 @@ pub enum ScreenKind {
     Customers,
     Satisfaction,
     Topics,
-    AdReturn,
     Conversion,
 }
 
 impl ScreenKind {
-    pub const ALL: [ScreenKind; 12] = [
+    pub const ALL: [ScreenKind; 11] = [
         ScreenKind::SalesToday,
         ScreenKind::LateOrders,
         ScreenKind::WhereIsIt,
@@ -71,13 +68,12 @@ impl ScreenKind {
         ScreenKind::Customers,
         ScreenKind::Satisfaction,
         ScreenKind::Topics,
-        ScreenKind::AdReturn,
         ScreenKind::Conversion,
     ];
 
     /// What a new shop sees, in order. The three an owner can't get from
     /// their phone come first.
-    pub const PILOT_ORDER: [ScreenKind; 12] = [
+    pub const PILOT_ORDER: [ScreenKind; 11] = [
         ScreenKind::LateOrders,
         ScreenKind::WhereIsIt,
         ScreenKind::Response,
@@ -88,7 +84,6 @@ impl ScreenKind {
         ScreenKind::Customers,
         ScreenKind::Satisfaction,
         ScreenKind::Topics,
-        ScreenKind::AdReturn,
         ScreenKind::Conversion,
     ];
 
@@ -105,7 +100,6 @@ impl ScreenKind {
             ScreenKind::Customers => "customers",
             ScreenKind::Satisfaction => "satisfaction",
             ScreenKind::Topics => "topics",
-            ScreenKind::AdReturn => "ad_return",
             ScreenKind::Conversion => "conversion",
         }
     }
@@ -127,7 +121,6 @@ impl ScreenKind {
             ScreenKind::Customers => "Customers",
             ScreenKind::Satisfaction => "Satisfaction",
             ScreenKind::Topics => "Topics",
-            ScreenKind::AdReturn => "Ad return",
             ScreenKind::Conversion => "Conversion",
         }
     }
@@ -145,12 +138,11 @@ impl ScreenKind {
             ScreenKind::Customers => "Share of orders from returning customers.",
             ScreenKind::Satisfaction => "Support ratings from Gorgias surveys.",
             ScreenKind::Topics => "The tags on the most tickets.",
-            ScreenKind::AdReturn => "Sales per dollar of Meta and Google ads.",
             ScreenKind::Conversion => "Share of store visits that end in an order.",
         }
     }
 
-    /// Position in the designs, 1 to 12.
+    /// Its number, 1 to 11.
     pub fn number(self) -> usize {
         Self::ALL.iter().position(|k| *k == self).expect("in ALL") + 1
     }
@@ -158,7 +150,6 @@ impl ScreenKind {
     /// What must be connected before the screen has anything to show.
     pub fn needs(self) -> Needs {
         match self {
-            ScreenKind::AdReturn => Needs::AdAccount,
             ScreenKind::Conversion => Needs::Shopify,
             _ => Needs::Warehouse,
         }
@@ -170,8 +161,6 @@ impl ScreenKind {
 pub enum Needs {
     /// The warehouse alone. Every shop has it.
     Warehouse,
-    /// At least one connected ad account (Meta or Google).
-    AdAccount,
     /// A direct Shopify connection, for ShopifyQL.
     Shopify,
 }
@@ -190,7 +179,6 @@ pub enum ScreenData {
     Customers(Customers),
     Satisfaction(Satisfaction),
     Topics(Topics),
-    AdReturn(AdReturn),
     Conversion(Conversion),
 }
 
@@ -207,7 +195,6 @@ impl ScreenData {
             ScreenData::Customers(_) => ScreenKind::Customers,
             ScreenData::Satisfaction(_) => ScreenKind::Satisfaction,
             ScreenData::Topics(_) => ScreenKind::Topics,
-            ScreenData::AdReturn(_) => ScreenKind::AdReturn,
             ScreenData::Conversion(_) => ScreenKind::Conversion,
         }
     }
@@ -225,7 +212,6 @@ impl ScreenData {
             ScreenKind::Customers => ScreenData::Customers(Customers::example()),
             ScreenKind::Satisfaction => ScreenData::Satisfaction(Satisfaction::example()),
             ScreenKind::Topics => ScreenData::Topics(Topics::example()),
-            ScreenKind::AdReturn => ScreenData::AdReturn(AdReturn::example()),
             ScreenKind::Conversion => ScreenData::Conversion(Conversion::example()),
         }
     }
@@ -248,9 +234,6 @@ impl ScreenData {
                 (Some(average), Some(min)) => average < min,
                 _ => false,
             },
-            ScreenData::AdReturn(m) => {
-                t.ad_return_below_target && m.ratio().is_some_and(|r| r < m.target)
-            }
             _ => false,
         }
     }
@@ -270,8 +253,6 @@ pub struct Thresholds {
     pub refund_rate_percent: Option<f64>,
     /// A support rating below this, out of 5.
     pub rating_below: Option<f64>,
-    /// Ad return under the shop's target.
-    pub ad_return_below_target: bool,
 }
 
 impl Default for Thresholds {
@@ -282,7 +263,6 @@ impl Default for Thresholds {
             wismo_today: None,
             refund_rate_percent: None,
             rating_below: None,
-            ad_return_below_target: true,
         }
     }
 }
@@ -296,7 +276,6 @@ impl Thresholds {
             wismo_today: None,
             refund_rate_percent: None,
             rating_below: None,
-            ad_return_below_target: false,
         }
     }
 }
@@ -343,7 +322,6 @@ mod tests {
         let t = Thresholds::default();
         assert!(ScreenData::example(ScreenKind::LateOrders).is_loud(&t));
         assert!(!ScreenData::example(ScreenKind::Response).is_loud(&t));
-        assert!(!ScreenData::example(ScreenKind::AdReturn).is_loud(&t));
         assert!(!ScreenData::example(ScreenKind::LateOrders).is_loud(&Thresholds::none()));
     }
 }

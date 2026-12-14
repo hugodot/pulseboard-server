@@ -55,11 +55,8 @@ pub struct Config {
     /// first use. Set to a shop's domain to use that shop, or to `none` to
     /// leave new units unlinked (they then show a pair code).
     pub dev_shop: Option<String>,
-    /// OAuth apps: `META_APP_ID` / `META_APP_SECRET`,
-    /// `GOOGLE_ADS_CLIENT_ID` / `GOOGLE_ADS_CLIENT_SECRET`,
-    /// `SHOPIFY_API_KEY` / `SHOPIFY_API_SECRET`.
-    pub meta: Option<OAuthApp>,
-    pub google: Option<OAuthApp>,
+    /// `SHOPIFY_API_KEY` / `SHOPIFY_API_SECRET`: the Shopify app shops
+    /// connect through, for the Conversion screen.
     pub shopify: Option<OAuthApp>,
 }
 
@@ -120,8 +117,6 @@ impl Config {
                 Some(v) if v.eq_ignore_ascii_case("none") => None,
                 Some(v) => Some(v),
             },
-            meta: oauth_app("META_APP_ID", "META_APP_SECRET"),
-            google: oauth_app("GOOGLE_ADS_CLIENT_ID", "GOOGLE_ADS_CLIENT_SECRET"),
             shopify: oauth_app("SHOPIFY_API_KEY", "SHOPIFY_API_SECRET"),
         })
     }
@@ -138,8 +133,6 @@ impl Config {
             default_refresh_seconds: 600,
             firmware_dir: "firmware".into(),
             dev_shop: None,
-            meta: None,
-            google: None,
             shopify: None,
         }
     }

@@ -7,11 +7,11 @@ numbers, draws the screen, and hands over 15,000 bytes.
 ```
 device ──GET /devices/screen──▶ server ──▶ snapshot of the shop's numbers ──▶ draw ──▶ 15,000 bytes
                                   ▲
-        warehouse, Meta, Google, Shopify ── refreshed in the background
+              warehouse, Shopify ── refreshed in the background
 ```
 
-The device never talks to Shopify, Gorgias, Meta or Google, and holds no key
-but its own token. The contract between the two is
+The device never talks to Shopify or Gorgias, and holds no key but its own
+token. The contract between the two is
 [`../pulseboardfirmware/PROTOCOL.md`](../pulseboardfirmware/PROTOCOL.md).
 
 **Every shop shows example data for now.** The connection to the Upcroft
@@ -45,9 +45,9 @@ You need the device on firmware 0.2.0 or later and a Mac on the same Wi-Fi.
    first. It registers again at its next wake-up, a minute later. Press OK to
    skip the wait.
 
-To see all twelve screens, add the example ad and Shopify connections once
-the device has registered (that is when the example shop is made). They are
-stored encrypted, so a master key is needed. Stop the server, then:
+To see the eleventh screen, Conversion, add the example Shopify connection
+once the device has registered (that is when the example shop is made). It
+is stored encrypted, so a master key is needed. Stop the server, then:
 
 ```bash
 export PULSEBOARD_MASTER_KEY=$(openssl rand -hex 32)     # keep using this value
@@ -114,8 +114,6 @@ Read from the environment at start. None is needed to run on your desk.
 | `PULSEBOARD_DEV_SHOP` | the example shop | The shop a development unit is linked to when it registers. A shop's domain, or `none` to show a pair code instead. |
 | `PULSEBOARD_REFRESH_SECONDS` | `600` | How long a device sleeps between updates. |
 | `PULSEBOARD_FIRMWARE_DIR` | `firmware` | Folder of firmware images for over-the-air updates. |
-| `META_APP_ID`, `META_APP_SECRET` | none | Lets shops connect Meta Ads. |
-| `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET` | none | Lets shops connect Google Ads. |
 | `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` | none | Lets shops connect Shopify, for conversion. |
 | `RUST_LOG` | `info` | Log detail. `info,tower_http=debug` shows every request. |
 
@@ -137,8 +135,10 @@ keeps the current screen. Each shop can choose and reorder its screens.
 | 8 | Customers | Share of orders from returning customers, per day | Returning = has ordered before, by Shopify's lifetime order count. Guest checkouts count as new |
 | 9 | Satisfaction | Gorgias support ratings over 7 days, by stars; the top complaint on low ratings | Support ratings only, no product reviews |
 | 10 | Topics | The tags on the most tickets over 7 days | A ticket with two tags counts under each |
-| 11 | Ad return | Sales per 1 of ad spend, across Meta and Google together | All Shopify sales ÷ all ad spend, same days. Shown once an ad account is connected |
-| 12 | Conversion | Share of store visits that end in an order, today | From Shopify's own analytics. Shown once Shopify is connected |
+| 11 | Conversion | Share of store visits that end in an order, today | From Shopify's own analytics. Shown once Shopify is connected |
+
+There is no ad screen. We have no source of ad spend for any shop, so the
+server neither asks for it nor shows it.
 
 Rules that hold on every screen:
 
@@ -168,12 +168,12 @@ shop** for a development unit with a pair code.
 - **Each metric's SQL is its own file** in `src/metrics/sql/`. The SQL has no
   date arithmetic: every boundary (the store's midnight, seven days back, the
   same time last week) is worked out in Rust and passed in.
-- **Ad spend**: Meta Marketing API and Google Ads API, per day.
-- **Sessions and conversion**: Shopify's `shopifyqlQuery`.
+- **Sessions and conversion**: Shopify's `shopifyqlQuery`, through the one
+  account a shop can connect.
 
 A background task per shop checks the warehouse every 5 minutes and works the
-screens out again only when it has rebuilt. Ad spend and sessions are fetched
-every 30 minutes. If a fetch fails, the last good numbers stay.
+screens out again only when it has rebuilt. Sessions are fetched every 30
+minutes. If a fetch fails, the last good numbers stay.
 
 The numbers behind each screen are saved as a snapshot. A device request only
 reads a snapshot and draws. It never waits on anything outside.
@@ -189,13 +189,13 @@ reads a snapshot and draws. It never waits on anything outside.
 | `src/http/screen.rs` | `GET /devices/screen`: the device's one request |
 | `src/http/register.rs`, `firmware.rs` | Development registration; firmware downloads |
 | `src/http/admin.rs` | `/admin`: one row per device |
-| `src/http/settings.rs`, `oauth.rs` | The owner's settings page and account connections |
+| `src/http/settings.rs`, `oauth.rs` | The owner's settings page and the Shopify connection |
 | `src/show.rs` | Which screen a device gets, and drawing it from a snapshot |
 | `src/sleep.rs`, `src/ota.rs` | Quiet hours; firmware rollouts |
 | `src/refresher.rs` | The background refresh |
 | `src/data/warehouse.rs` | The warehouse trait |
 | `src/data/fixture/` | The example warehouse and how its rows are generated |
-| `src/data/meta.rs`, `google_ads.rs`, `shopify.rs` | One provider each |
+| `src/data/shopify.rs` | Shopify sessions, for Conversion |
 | `src/metrics/` | One struct per screen, and how it is worked out; `sql/` holds the queries |
 | `src/render/` | Canvas, fonts, the shared frame, one renderer per screen |
 | `src/crypto.rs`, `src/token.rs` | Credential encryption; device tokens and their hashes |
@@ -213,8 +213,8 @@ cargo test
 
 - `tests/e2e.rs` runs a fake device, a fake owner and the admin commands
   against a live server on `127.0.0.1`.
-- `tests/connectors.rs` runs the Meta, Google and Shopify connectors against
-  local mocks. Nothing leaves the machine.
+- `tests/connectors.rs` runs the Shopify connector against a local mock.
+  Nothing leaves the machine.
 - `tests/golden.rs` compares every render with its design in
   `tests/designs/` and with the approved render in `tests/golden/`.
 - `tests/no_secrets.rs` reads every file git would commit, here and in the
@@ -239,8 +239,8 @@ The eight design PNGs are older than some screens. Where the warehouse cannot
 supply what a design showed (why orders are late, stuck parcels, return
 reasons, stock), the screen shows something it can. Those parts are listed in
 `tests/golden.rs` and left out of the comparison. Everything else on those
-screens still has to match. This week, Satisfaction, Topics, Ad return and
-Conversion have no design PNG: they follow the same layout.
+screens still has to match. This week, Satisfaction, Topics and Conversion
+have no design PNG: they follow the same layout.
 
 ## Fonts
 
@@ -264,10 +264,13 @@ Bitstream Vera licence for DejaVu) are in `assets/fonts/`.
 
 - **The Upcroft connection.** Everything about that API is undecided. The
   `Warehouse` trait is the one place it plugs in.
-- **Importing a shop's real data.** Until the above, real ad spend or
-  sessions would be set against example sales, so connect real accounts only
-  to test the connection itself.
-- **Approvals.** Meta App Review, Google Ads API access and Shopify's
-  protected-data approval have not been applied for. The connectors are
-  tested against mocks only.
+- **Importing a shop's real data.** Until the above, real Shopify sessions
+  would sit beside example sales, so connect a real account only to test the
+  connection itself.
+- **Approvals.** Shopify's protected-data approval has not been applied for.
+  The Shopify connector is tested against a mock only.
+- **Anything about ad spend.** An Ad return screen and Meta and Google Ads
+  connectors were built and then removed on 14 Dec 2026, because there is no
+  ad spend to read for any shop. They are in the git history (commit
+  `0c90978`) if that changes.
 - Billing, product reviews, stock levels ("Running low"), the "why" button.

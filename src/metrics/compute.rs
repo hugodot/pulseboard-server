@@ -17,10 +17,6 @@ pub struct Computed {
     pub frame: TimeFrame,
     /// The ten screens that need only the warehouse.
     pub screens: Vec<ScreenData>,
-    /// Kept for the ad return screen, which also needs sales per day and the
-    /// number of new customers.
-    pub daily: DailyOrders,
-    pub new_customers: u32,
 }
 
 /// Compute the warehouse screens as of `build_time`, the moment the
@@ -37,7 +33,6 @@ pub async fn warehouse_screens(
     let late = LateOrders::compute(w, shop, settings, &f).await?;
     let where_is_it = WhereIsIt::compute(w, shop, settings, &f, late.late).await?;
     let customers = Customers::compute(w, shop, &f).await?;
-    let new_customers = customers.new_orders();
 
     let screens = vec![
         ScreenData::SalesToday(SalesToday::compute(w, shop, &f).await?),
@@ -51,19 +46,13 @@ pub async fn warehouse_screens(
         ScreenData::Satisfaction(Satisfaction::compute(w, shop, &f).await?),
         ScreenData::Topics(Topics::compute(w, shop, &f).await?),
     ];
-    Ok(Computed {
-        frame: f,
-        screens,
-        daily,
-        new_customers,
-    })
+    Ok(Computed { frame: f, screens })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::fixture::{FixtureWarehouse, example_shop, seed};
-    use crate::metrics::{AdReturn, ScreenKind};
+    use crate::data::fixture::{FixtureWarehouse, example_shop};
 
     async fn computed(shop: &Shop, settings: &Settings) -> Computed {
         let w = FixtureWarehouse::new();
@@ -125,24 +114,6 @@ mod tests {
             }
             assert_eq!(c.frame.updated_label(), "14:30");
         }
-    }
-
-    #[tokio::test]
-    async fn the_ad_return_example_follows_from_sales_and_spend() {
-        let shop = example_shop();
-        let c = computed(&shop, &Settings::default()).await;
-        let spend: Vec<Option<i64>> = seed::AD_SPEND.iter().map(|d| Some(d * 100)).collect();
-        let spend: [Option<i64>; 14] = spend.try_into().unwrap();
-        let ad =
-            AdReturn::compute(&shop, &c.frame, &c.daily, &spend, 4.0, c.new_customers).unwrap();
-        assert_eq!(
-            ScreenData::AdReturn(ad),
-            ScreenData::example(ScreenKind::AdReturn)
-        );
-        assert!(
-            AdReturn::compute(&shop, &c.frame, &c.daily, &[None; 14], 4.0, c.new_customers)
-                .is_none()
-        );
     }
 
     #[tokio::test]

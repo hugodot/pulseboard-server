@@ -82,7 +82,7 @@ Nothing is required beyond Wi-Fi. The settings link is optional. We send it
 by email after the box arrives:
 
 > Your Pulseboard is set up for Tidebreak Outfitters. If you want to change
-> which screens it shows, or connect your ad accounts, use this link. Keep it
+> which screens it shows, or when it rests overnight, use this link. Keep it
 > to yourself: anyone with the link can change your settings.
 >
 > https://api.pulseboard.example/s/…
@@ -94,9 +94,8 @@ On that page the owner can:
 - tick the Gorgias tags their team uses for "where is my order?" tickets
 - set quiet hours, when the screen stops updating overnight
 - set the limits past which a screen turns its header black
-- set their ad return target
-- connect Meta Ads and Google Ads (for the Ad return screen) and Shopify
-  (for the Conversion screen)
+- connect Shopify, for the Conversion screen (once our Shopify app is
+  approved; until then the page says "not available yet")
 - see each screen as it looks right now
 
 A change shows on the device at its next update, within about ten minutes.

@@ -4,11 +4,11 @@
 use std::path::{Path, PathBuf};
 
 use crate::data::example;
-use crate::data::fixture::{example_shop, seed};
+use crate::data::fixture::example_shop;
 use crate::db::shops::{self, Shop};
 use crate::db::store;
 use crate::error::Result;
-use crate::metrics::{AdReturn, ScreenData, ScreenKind, compute};
+use crate::metrics::{ScreenData, ScreenKind, compute};
 use crate::refresher;
 use crate::render::canvas::Canvas;
 use crate::render::frame::Frame;
@@ -19,8 +19,8 @@ use crate::settings::Settings;
 use crate::show;
 use crate::state::AppState;
 
-/// All twelve screens for the example store, straight from the example
-/// warehouse and the example ad spend and sessions. Uses no database.
+/// All eleven screens for the example store, straight from the example
+/// warehouse and the example sessions. Uses no database.
 pub async fn example_screens(state: &AppState) -> Result<Vec<(String, Canvas)>> {
     let shop = example_shop();
     let settings = Settings::default();
@@ -29,26 +29,7 @@ pub async fn example_screens(state: &AppState) -> Result<Vec<(String, Canvas)>> 
         compute::warehouse_screens(state.warehouse.as_ref(), &shop, &settings, built).await?;
     let f = &computed.frame;
 
-    let mut spend = [None; 14];
-    let rows = ["meta", "google_ads"]
-        .into_iter()
-        .flat_map(|n| example::spend(n, f.date(-14), f.date(-1)));
-    for row in rows {
-        let slot = &mut spend[((row.day - seed::today()).num_days() + 14) as usize];
-        *slot = Some(slot.unwrap_or(0) + row.cents);
-    }
     let mut all = computed.screens.clone();
-    all.extend(
-        AdReturn::compute(
-            &shop,
-            f,
-            &computed.daily,
-            &spend,
-            settings.ad_return_target,
-            computed.new_customers,
-        )
-        .map(ScreenData::AdReturn),
-    );
     all.push(ScreenData::Conversion(example::conversion()));
 
     let frame = Frame {

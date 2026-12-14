@@ -31,7 +31,7 @@ pub struct DeviceStatus {
     pub low_battery: bool,
     /// When the shop's warehouse data was built.
     pub data_built: Option<DateTime<Utc>>,
-    /// Sources that are failing for the shop: `meta: timed out`.
+    /// Sources that are failing for the shop: `shopify: timed out`.
     pub errors: Vec<String>,
 }
 

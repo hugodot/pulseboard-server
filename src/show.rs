@@ -15,8 +15,8 @@ use crate::settings::Settings;
 use crate::state::AppState;
 
 /// The screens a shop can show right now, in its own order: the ones it
-/// chose that have numbers. Ad return and Conversion only have numbers once
-/// an account is connected, so they drop out of the list until then.
+/// chose that have numbers. Conversion only has numbers once Shopify is
+/// connected, so it drops out of the list until then.
 pub async fn available(
     state: &AppState,
     shop: &Shop,

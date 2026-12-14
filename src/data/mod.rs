@@ -3,13 +3,11 @@
 //!
 //! - [`warehouse`]: the Upcroft warehouse (Shopify and Gorgias tables),
 //!   queried with fixed SQL. Only the example implementation exists.
-//! - `ads`, `meta`, `google_ads`: daily ad spend.
-//! - `shopify`: store sessions, from ShopifyQL.
+//! - [`shopify`]: store sessions, from ShopifyQL.
+//!
+//! There is no source of ad spend, so nothing here reads any.
 
-pub mod ads;
 pub mod example;
 pub mod fixture;
-pub mod google_ads;
-pub mod meta;
 pub mod shopify;
 pub mod warehouse;

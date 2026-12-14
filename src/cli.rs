@@ -22,7 +22,7 @@ Shops
   shop add <domain> --name <name> --timezone <IANA zone> --currency <code>
   shop edit <domain> [--name <name>] [--timezone <zone>] [--currency <code>] [--rollout on|off]
   shop list
-  shop example-connections <domain> [off]   pretend ad and Shopify accounts are connected
+  shop example-connections <domain> [off]   pretend Shopify is connected, for the Conversion screen
 
 Devices (a device is named by its ID, AA:BB:CC:DD:EE:FF, or its pair code)
   import-factory <factory_records.csv>   add provisioned units; safe to repeat
@@ -170,7 +170,7 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
                 invalid("set PULSEBOARD_MASTER_KEY first: connections are stored encrypted")
             })?;
             let turn_off = args.get(3).map(String::as_str) == Some("off");
-            for kind in ["meta", "google_ads", "shopify"] {
+            for kind in ["shopify"] {
                 if turn_off {
                     // Only remove the pretend ones, never a real connection.
                     let pretend = store::credential(&state.db, key, shop.id, kind)
@@ -193,7 +193,7 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
             }
             refresher::refresh_shop(state, &shop, false).await;
             say!(
-                "Example ad and Shopify connections are {} for {}.",
+                "The example Shopify connection is {} for {}.",
                 if turn_off { "off" } else { "on" },
                 shop.domain
             );

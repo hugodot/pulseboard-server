@@ -14,7 +14,6 @@ use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 
 use super::html::{self, escape};
-use crate::data::ads::accounts;
 use crate::data::example;
 use crate::db::shops::{self, Shop};
 use crate::db::store;
@@ -86,9 +85,6 @@ async fn render(
     for kind in settings.screens.iter().copied().chain(rest) {
         let chosen = settings.screens.contains(&kind);
         let hint = match kind.needs() {
-            Needs::AdAccount if !available.contains(&kind) => {
-                " <span class=\"soft\">(shows once Meta or Google Ads is connected)</span>"
-            }
             Needs::Shopify if !available.contains(&kind) => {
                 " <span class=\"soft\">(shows once Shopify is connected)</span>"
             }
@@ -194,52 +190,31 @@ async fn render(
             escape(label)
         );
     }
-    b += &format!(
-        "<div class=\"check\"><input type=\"checkbox\" name=\"ad_return_below_target\" id=\"ad_return_below_target\"{}><label for=\"ad_return_below_target\" style=\"margin:0\">Ad return under its target</label></div>",
-        checked(t.ad_return_below_target)
-    );
-
-    b += "<h2>Advertising</h2>";
-    b += &format!(
-        "<label for=\"ad_return_target\">Ad return target: sales per 1 of ad spend</label><input type=\"number\" step=\"0.1\" min=\"0.1\" max=\"100\" id=\"ad_return_target\" name=\"ad_return_target\" value=\"{}\">",
-        settings.ad_return_target
-    );
     b += "<div class=\"save\"><button type=\"submit\">Save</button></div></form>";
 
-    // Connections sit outside the settings form: each is its own action.
-    b += "<h2>Connected accounts</h2><p class=\"soft\">Read-only. Ad spend comes from Meta and Google; visits and conversion come from Shopify.</p>";
+    // The connection sits outside the settings form: it is its own action.
+    b += "<h2>Connected account</h2><p class=\"soft\">Shopify, read-only, for the Conversion screen: visits and how many end in an order. Everything else needs no connection.</p><p><strong>Shopify</strong>: ";
     let connected = store::credential_kinds(&state.db, shop.id).await?;
     let config = &state.config;
-    for (provider, title, set_up) in [
-        ("meta", "Meta Ads", config.meta.is_some()),
-        ("google_ads", "Google Ads", config.google.is_some()),
-        ("shopify", "Shopify", config.shopify.is_some()),
-    ] {
-        b += &format!("<p><strong>{title}</strong>: ");
-        match connected.iter().find(|(kind, _)| kind == provider) {
-            Some((_, detail)) => {
-                let names: Vec<String> = accounts(detail).iter().map(|a| escape(&a.name)).collect();
-                b += if example::is_example(detail) {
-                    "connected to example data.".to_string()
-                } else if names.is_empty() {
-                    "connected.".to_string()
-                } else {
-                    format!("connected ({}).", names.join(", "))
-                }
-                .as_str();
-                b += &format!(
-                    " <form method=\"post\" action=\"/s/{link}/disconnect/{provider}\" style=\"display:inline\"><button class=\"small\" type=\"submit\">Disconnect</button></form>"
-                );
-            }
-            None if set_up && config.master_key.is_some() => {
-                b += &format!(
-                    "not connected. <a href=\"/s/{link}/connect/{provider}\">Connect {title}</a>"
-                );
-            }
-            None => b += "<span class=\"soft\">not available yet.</span>",
+    match connected.iter().find(|(kind, _)| kind == "shopify") {
+        Some((_, detail)) => {
+            b += if example::is_example(detail) {
+                "connected to example data."
+            } else {
+                "connected."
+            };
+            b += &format!(
+                " <form method=\"post\" action=\"/s/{link}/disconnect/shopify\" style=\"display:inline\"><button class=\"small\" type=\"submit\">Disconnect</button></form>"
+            );
         }
-        b += "</p>";
+        None if config.shopify.is_some() && config.master_key.is_some() => {
+            b += &format!(
+                "not connected. <a href=\"/s/{link}/connect/shopify\">Connect Shopify</a>"
+            );
+        }
+        None => b += "<span class=\"soft\">not available yet.</span>",
     }
+    b += "</p>";
 
     b += "<h2>Your screens now</h2><div class=\"previews\">";
     if available.is_empty() {
@@ -343,15 +318,11 @@ pub fn settings_from_form(current: &Settings, form: &[(String, String)]) -> Sett
     if let Some(v) = number("reply_goal_minutes") {
         s.reply_goal_minutes = v.max(0.0) as u32;
     }
-    if let Some(v) = number("ad_return_target") {
-        s.ad_return_target = v;
-    }
     s.thresholds.late_orders = limit("late_orders").map(|v| v as u32);
     s.thresholds.first_reply_minutes = limit("first_reply_minutes").map(|v| v as u32);
     s.thresholds.wismo_today = limit("wismo_today").map(|v| v as u32);
     s.thresholds.refund_rate_percent = limit("refund_rate_percent");
     s.thresholds.rating_below = limit("rating_below");
-    s.thresholds.ad_return_below_target = one("ad_return_below_target").is_some();
     s
 }
 
@@ -433,7 +404,6 @@ mod tests {
             ("first_reply_minutes", ""),
             ("refund_rate_percent", "7.5"),
             ("reply_goal_minutes", "45"),
-            ("ad_return_target", "3.5"),
         ]);
         let s = settings_from_form(&Settings::default(), &posted);
         assert_eq!(
@@ -443,7 +413,7 @@ mod tests {
         assert_eq!((s.handling_days, s.ship_cutoff.as_str()), (3, "15:30"));
         assert_eq!(s.wismo_tags, vec!["order-status", "parcel-chase"]);
         // Unticked boxes are simply absent from a form post.
-        assert!(!s.quiet_hours && !s.thresholds.ad_return_below_target);
+        assert!(!s.quiet_hours);
         assert_eq!(
             (s.quiet_start.as_str(), s.quiet_end.as_str()),
             ("21:00", "06:30")
@@ -451,7 +421,7 @@ mod tests {
         assert_eq!(s.thresholds.late_orders, Some(5));
         assert_eq!(s.thresholds.first_reply_minutes, None);
         assert_eq!(s.thresholds.refund_rate_percent, Some(7.5));
-        assert_eq!((s.reply_goal_minutes, s.ad_return_target), (45, 3.5));
+        assert_eq!(s.reply_goal_minutes, 45);
         s.validate().unwrap();
     }
 

@@ -9,8 +9,6 @@ use sqlx::SqlitePool;
 use crate::clock::{Clock, SystemClock};
 use crate::config::Config;
 use crate::data::fixture::FixtureWarehouse;
-use crate::data::google_ads::GoogleAds;
-use crate::data::meta::Meta;
 use crate::data::shopify::Shopify;
 use crate::data::warehouse::Warehouse;
 use crate::db;
@@ -24,8 +22,6 @@ pub struct AppState {
     /// connection is another implementation of the same trait.
     pub warehouse: Arc<dyn Warehouse>,
     pub clock: Arc<dyn Clock>,
-    pub meta: Arc<Meta>,
-    pub google: Arc<GoogleAds>,
     pub shopify: Arc<Shopify>,
 }
 
@@ -59,8 +55,6 @@ impl AppState {
             db,
             warehouse,
             clock,
-            meta: Arc::new(Meta::new(http.clone())),
-            google: Arc::new(GoogleAds::new(http.clone(), config.google.clone())),
             shopify: Arc::new(Shopify::new(http, config.shopify.clone())),
             config: Arc::new(config),
         })

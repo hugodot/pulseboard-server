@@ -1,5 +1,6 @@
 //! What a shop can change about its screens. Stored as one JSON document per
-//! shop; anything missing takes the default here.
+//! shop; anything missing takes the default here, and anything this version
+//! no longer knows is ignored.
 
 use serde::{Deserialize, Serialize};
 
@@ -10,6 +11,7 @@ use crate::metrics::{ScreenKind, Thresholds};
 #[serde(default)]
 pub struct Settings {
     /// The screens to show, in order. DOWN steps through them.
+    #[serde(deserialize_with = "known_screens")]
     pub screens: Vec<ScreenKind>,
     /// An order is late once it is paid and unshipped for longer than this.
     pub handling_days: u32,
@@ -25,8 +27,6 @@ pub struct Settings {
     pub thresholds: Thresholds,
     /// The first-reply goal shown on the response screen.
     pub reply_goal_minutes: u32,
-    /// The target line on the ad return screen.
-    pub ad_return_target: f64,
 }
 
 impl Default for Settings {
@@ -49,9 +49,21 @@ impl Default for Settings {
             quiet_end: "07:00".into(),
             thresholds: Thresholds::default(),
             reply_goal_minutes: 60,
-            ad_return_target: 4.0,
         }
     }
+}
+
+/// Read the screen list, dropping any screen this version does not have. A
+/// saved list can name a screen that has since been removed; that must not
+/// stop the shop's settings loading.
+fn known_screens<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Vec<ScreenKind>, D::Error> {
+    let keys = Vec::<String>::deserialize(deserializer)?;
+    Ok(keys
+        .iter()
+        .filter_map(|key| ScreenKind::from_key(key))
+        .collect())
 }
 
 /// `"16:00"` -> minutes after midnight.
@@ -91,9 +103,6 @@ impl Settings {
                 "the reply goal must be between 1 minute and 24 hours",
             ));
         }
-        if !(0.1..=100.0).contains(&self.ad_return_target) {
-            return Err(invalid("the ad return target must be between 0.1 and 100"));
-        }
         if self
             .wismo_tags
             .iter()
@@ -122,11 +131,26 @@ mod tests {
         let s = Settings::default();
         s.validate().unwrap();
         assert_eq!(s.screens[0], ScreenKind::LateOrders);
-        assert_eq!(s.screens.len(), 12);
+        assert_eq!(s.screens.len(), 11);
         assert_eq!(
             (s.quiet_start_minutes(), s.quiet_end_minutes()),
             (22 * 60, 7 * 60)
         );
+    }
+
+    #[test]
+    fn settings_saved_by_an_older_version_still_load() {
+        // Saved when there was an Ad return screen, with its own settings.
+        let saved = r#"{"screens": ["late_orders", "ad_return", "conversion"],
+                        "ad_return_target": 4.0,
+                        "thresholds": {"late_orders": 10, "ad_return_below_target": true}}"#;
+        let s: Settings = serde_json::from_str(saved).unwrap();
+        assert_eq!(
+            s.screens,
+            vec![ScreenKind::LateOrders, ScreenKind::Conversion]
+        );
+        assert_eq!(s.thresholds.late_orders, Some(10));
+        s.validate().unwrap();
     }
 
     #[test]
@@ -149,7 +173,6 @@ mod tests {
         assert!(bad(|s| s.handling_days = 0));
         assert!(bad(|s| s.ship_cutoff = "4pm".into()));
         assert!(bad(|s| s.quiet_end = "22:00".into()));
-        assert!(bad(|s| s.ad_return_target = 0.0));
     }
 
     #[test]

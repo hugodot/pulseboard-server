@@ -2,11 +2,10 @@
 //!
 //! The example store is a clothing shop seen on Wednesday 9 December 2026 at
 //! 14:30, its local time. The rows are generated, not typed in, but nothing
-//! is random: every count and total below is chosen so that the twelve
-//! screens show the numbers in `metrics::*::example()`, and so that the
-//! numbers agree with each other (the 12 late orders on screen 2 are the 12
-//! on screen 3; the week's sales on screen 6 are the sales behind the ad
-//! return on screen 11).
+//! is random: every count and total below is chosen so that the screens
+//! show the numbers in `metrics::*::example()`, and so that the numbers
+//! agree with each other (the 12 late orders on screen 2 are the 12 on
+//! screen 3).
 //!
 //! Days are counted from today: 0 is Wed 9 Dec, -1 is Tue 8 Dec, -7 is the
 //! Wednesday before, -14 the one before that.
@@ -165,11 +164,6 @@ const OTHER_TAGS: [(&str, i64); 9] = [
     ("late-delivery", 9),
     ("wholesale", 5),
     ("", 12),
-];
-
-/// Ad spend per day in dollars, days -14..-1, across both networks.
-pub const AD_SPEND: [i64; 14] = [
-    1470, 1380, 1990, 1420, 1290, 1530, 1220, 1590, 1420, 1480, 1010, 950, 2650, 2550,
 ];
 
 // ---- Small deterministic helpers -------------------------------------------

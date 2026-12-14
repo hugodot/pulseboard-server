@@ -585,8 +585,14 @@ async fn the_owner_changes_settings_and_the_next_screen_shows_them() {
     );
     assert!(html.contains("/preview/late_orders.png"));
     assert!(
-        !html.contains("/preview/ad_return.png"),
-        "no ad account is connected"
+        !html.contains("/preview/conversion.png"),
+        "Shopify is not connected"
+    );
+    assert!(
+        !html.to_lowercase().contains("ad return")
+            && !html.contains("Meta")
+            && !html.contains("Google"),
+        "there is no ad spend to show or connect: {html}"
     );
 
     // A preview is the PNG of what the device shows.
@@ -622,7 +628,6 @@ async fn the_owner_changes_settings_and_the_next_screen_shows_them() {
         ("late_orders", "10"),
         ("first_reply_minutes", "120"),
         ("reply_goal_minutes", "60"),
-        ("ad_return_target", "4"),
     ];
     let saved = server
         .http
@@ -736,7 +741,7 @@ async fn the_owner_changes_settings_and_the_next_screen_shows_them() {
 }
 
 #[tokio::test]
-async fn example_connections_add_ad_return_and_conversion() {
+async fn an_example_connection_adds_conversion() {
     let server = Server::start(Config::for_tests(), true).await;
     let shop = server.shop().await;
     let settings = Settings::default();
@@ -756,13 +761,11 @@ async fn example_connections_add_ad_return_and_conversion() {
         .await
         .unwrap();
     assert_eq!(all, ScreenKind::PILOT_ORDER.to_vec());
-    for kind in [ScreenKind::AdReturn, ScreenKind::Conversion] {
-        let snapshot = store::snapshot(&server.state.db, shop.id, kind)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(snapshot.data, ScreenData::example(kind), "{kind:?}");
-    }
+    let snapshot = store::snapshot(&server.state.db, shop.id, ScreenKind::Conversion)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(snapshot.data, ScreenData::example(ScreenKind::Conversion));
 
     // The settings page says so, and offers to disconnect.
     let link = store::create_settings_link(&server.state.db, shop.id)
@@ -778,19 +781,22 @@ async fn example_connections_add_ad_return_and_conversion() {
         .await
         .unwrap();
     assert!(
-        html.contains("connected to example data") && html.contains("/preview/ad_return.png"),
+        html.contains("connected to example data") && html.contains("/preview/conversion.png"),
         "{html}"
     );
+    // Shopify is the only account there is to connect.
+    for provider in ["meta", "google_ads"] {
+        let none = server
+            .http
+            .get(format!("{}/s/{link}/connect/{provider}", server.base))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(none.status(), 404, "{provider}");
+    }
     let gone = server
         .http
-        .post(format!("{}/s/{link}/disconnect/meta", server.base))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(gone.status(), 303);
-    let gone = server
-        .http
-        .post(format!("{}/s/{link}/disconnect/google_ads", server.base))
+        .post(format!("{}/s/{link}/disconnect/shopify", server.base))
         .send()
         .await
         .unwrap();
@@ -799,8 +805,11 @@ async fn example_connections_add_ad_return_and_conversion() {
         !show::available(&server.state, &shop, &settings)
             .await
             .unwrap()
-            .contains(&ScreenKind::AdReturn)
+            .contains(&ScreenKind::Conversion)
     );
+    cli::run(&server.state, &args(&["shop", "example-connections", SHOP]))
+        .await
+        .unwrap();
 
     cli::run(
         &server.state,
@@ -1044,8 +1053,8 @@ async fn previews_write_every_screen_and_a_contact_sheet() {
     )
     .await
     .unwrap();
-    // 12 screens, 4 status screens and the sheet.
-    assert!(out.contains("17 files"), "{out}");
+    // 11 screens, 4 status screens and the sheet.
+    assert!(out.contains("16 files"), "{out}");
     for kind in ScreenKind::ALL {
         let path = dir.join(format!("{:02}_{}.png", kind.number(), kind.key()));
         let screen = pulseboardserver::render::png::decode(&std::fs::read(&path).unwrap()).unwrap();

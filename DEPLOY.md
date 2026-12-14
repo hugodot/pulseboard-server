@@ -15,8 +15,8 @@ stands in for it everywhere. Swap it for the real one.
   factory. With registration on, anyone could add a device. The Dockerfile,
   `fly.toml` and the systemd unit all set it to 0.
 - **The master key lives in a secret store**, not in a file in the repo and
-  not next to the backups. Without it the stored Shopify, Meta and Google
-  credentials cannot be read. Lose it and every shop has to reconnect.
+  not next to the backups. Without it the stored Shopify credentials cannot
+  be read. Lose it and every shop has to reconnect.
 - **One machine.** SQLite is a single file. Do not run two copies of the
   server on the same database.
 
@@ -34,12 +34,10 @@ All settings come from the environment.
 | `PULSEBOARD_DB` | | Default `pulseboard.db`. The Docker image uses `/data/pulseboard.db`. |
 | `PULSEBOARD_FIRMWARE_DIR` | | Default `firmware`. The Docker image uses `/data/firmware`. |
 | `PULSEBOARD_REFRESH_SECONDS` | | Default `600`: how long a device sleeps between updates. |
-| `META_APP_ID`, `META_APP_SECRET` | For Meta Ads | The Meta app that shops connect through. **Secret.** |
-| `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET` | For Google Ads | The Google OAuth client. **Secret.** |
-| `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` | For conversion | The Shopify app. **Secret.** |
+| `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` | For conversion | The Shopify app that shops connect through. **Secret.** |
 
-Leave an OAuth pair unset and that Connect button shows "not available yet".
-Everything else keeps working.
+Leave the Shopify pair unset and its Connect button shows "not available
+yet". Everything else keeps working.
 
 ## Fly.io
 
@@ -68,7 +66,8 @@ cd source/pulseboardserver
    ```
 
    Write both down in the password manager at the same time: Fly will not
-   show them again. Add the OAuth app secrets the same way when you have them.
+   show them again. Add the Shopify app's key and secret the same way when
+   you have them.
 
 4. Deploy, then point the domain at it:
 
@@ -183,29 +182,18 @@ A device only gets the address if it reports an older version, so leaving a
 rollout on does no harm. If the new firmware cannot reach the server, the
 device goes back to the old one by itself.
 
-## The OAuth apps
+## The Shopify app
 
-Each needs this server's callback address registered with the provider:
+Shopify is the only account a shop connects, and only the Conversion screen
+needs it. Register this server's callback address with the app:
 
-| Provider | Callback address | Scope |
-|---|---|---|
-| Meta | `https://api.pulseboard.example/oauth/meta/callback` | `ads_read` |
-| Google Ads | `https://api.pulseboard.example/oauth/google_ads/callback` | `https://www.googleapis.com/auth/adwords` |
-| Shopify | `https://api.pulseboard.example/oauth/shopify/callback` | `read_reports` |
+| Callback address | Scope |
+|---|---|
+| `https://api.pulseboard.example/oauth/shopify/callback` | `read_reports` |
 
-Things to know before starting each:
-
-- **Meta.** `ads_read` needs App Review before shops outside the app's own
-  team can connect. Until then only people with a role on the app can.
-- **Google Ads.** Google retired developer tokens in September 2026. Access
-  now depends on the Cloud project's access level: enable the Google Ads API
-  in the project that owns the OAuth client, then apply for Explorer or Basic
-  access on the API's overview page in Cloud Console. Test access, which you
-  get at once, only reaches test accounts.
-- **Shopify.** `shopifyqlQuery` needs `read_reports` and Shopify's approval
-  for protected customer data (level 2). Apply in the Partner Dashboard.
-
-None of these reviews has been started.
+`shopifyqlQuery` needs `read_reports` and Shopify's approval for protected
+customer data (level 2). Apply in the Partner Dashboard. That review has not
+been started.
 
 ## After the first deploy
 

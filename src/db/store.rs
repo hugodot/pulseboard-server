@@ -1,7 +1,7 @@
 //! The smaller tables: encrypted credentials, metric snapshots, source
-//! status, ad spend, settings links and OAuth hand-offs.
+//! status, settings links and OAuth hand-offs.
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Utc};
 use sqlx::{Row, SqlitePool};
 
 use super::{parse_ts, ts};
@@ -269,40 +269,6 @@ pub async fn source_status(
         .find(|s| s.source == source))
 }
 
-// ---- Ad spend --------------------------------------------------------------
-
-pub async fn put_ad_spend(
-    pool: &SqlitePool,
-    shop_id: i64,
-    source: &str,
-    day: NaiveDate,
-    spend_cents: i64,
-) -> Result<()> {
-    sqlx::query(
-        "INSERT INTO ad_spend (shop_id, source, day, spend_cents) VALUES (?, ?, ?, ?)
-         ON CONFLICT (shop_id, source, day) DO UPDATE SET spend_cents = excluded.spend_cents",
-    )
-    .bind(shop_id)
-    .bind(source)
-    .bind(day.to_string())
-    .bind(spend_cents)
-    .execute(pool)
-    .await?;
-    Ok(())
-}
-
-/// Total spend across networks for one local day. `None` if no network has
-/// reported that day.
-pub async fn ad_spend_on(pool: &SqlitePool, shop_id: i64, day: NaiveDate) -> Result<Option<i64>> {
-    let (total,): (Option<i64>,) =
-        sqlx::query_as("SELECT SUM(spend_cents) FROM ad_spend WHERE shop_id = ? AND day = ?")
-            .bind(shop_id)
-            .bind(day.to_string())
-            .fetch_one(pool)
-            .await?;
-    Ok(total)
-}
-
 // ---- Settings links --------------------------------------------------------
 
 /// Make a new link token for a shop's settings page. Returned once.
@@ -404,8 +370,8 @@ mod tests {
     async fn credentials_are_encrypted_at_rest() {
         let (pool, shop) = setup().await;
         let key = MasterKey::from_hex(&"0a".repeat(32)).unwrap();
-        let detail = serde_json::json!({"account": "act_123"});
-        put_credential(&pool, &key, shop, "meta", "EAAB-secret-token", &detail)
+        let detail = serde_json::json!({"shop": "a.myshopify.com"});
+        put_credential(&pool, &key, shop, "shopify", "shpat-secret-token", &detail)
             .await
             .unwrap();
 
@@ -415,21 +381,21 @@ mod tests {
             .unwrap();
         assert!(!String::from_utf8_lossy(&stored).contains("secret"));
 
-        let (secret, got) = credential(&pool, &key, shop, "meta")
+        let (secret, got) = credential(&pool, &key, shop, "shopify")
             .await
             .unwrap()
             .unwrap();
-        assert_eq!((secret.as_str(), &got), ("EAAB-secret-token", &detail));
+        assert_eq!((secret.as_str(), &got), ("shpat-secret-token", &detail));
         assert_eq!(
             credential_kinds(&pool, shop).await.unwrap(),
-            vec![("meta".to_string(), detail)]
+            vec![("shopify".to_string(), detail)]
         );
 
         let wrong = MasterKey::from_hex(&"0b".repeat(32)).unwrap();
-        assert!(credential(&pool, &wrong, shop, "meta").await.is_err());
-        delete_credential(&pool, shop, "meta").await.unwrap();
+        assert!(credential(&pool, &wrong, shop, "shopify").await.is_err());
+        delete_credential(&pool, shop, "shopify").await.unwrap();
         assert!(
-            credential(&pool, &key, shop, "meta")
+            credential(&pool, &key, shop, "shopify")
                 .await
                 .unwrap()
                 .is_none()
@@ -526,52 +492,39 @@ mod tests {
     async fn oauth_states_work_once_and_expire() {
         let (pool, shop) = setup().await;
         let now = Utc::now();
-        let state = create_oauth_state(&pool, shop, "meta", "link")
+        let state = create_oauth_state(&pool, shop, "shopify", "link")
             .await
             .unwrap();
         assert_eq!(
-            take_oauth_state(&pool, &state, "google_ads", now)
+            take_oauth_state(&pool, &state, "someone_else", now)
                 .await
                 .unwrap(),
             None
         );
-        let state = create_oauth_state(&pool, shop, "meta", "link")
+        let state = create_oauth_state(&pool, shop, "shopify", "link")
             .await
             .unwrap();
         assert_eq!(
-            take_oauth_state(&pool, &state, "meta", now).await.unwrap(),
+            take_oauth_state(&pool, &state, "shopify", now)
+                .await
+                .unwrap(),
             Some((shop, "link".into()))
         );
         assert_eq!(
-            take_oauth_state(&pool, &state, "meta", now).await.unwrap(),
+            take_oauth_state(&pool, &state, "shopify", now)
+                .await
+                .unwrap(),
             None
         );
-        let state = create_oauth_state(&pool, shop, "meta", "link")
+        let state = create_oauth_state(&pool, shop, "shopify", "link")
             .await
             .unwrap();
         let later = now + chrono::Duration::minutes(16);
         assert_eq!(
-            take_oauth_state(&pool, &state, "meta", later)
+            take_oauth_state(&pool, &state, "shopify", later)
                 .await
                 .unwrap(),
             None
         );
-    }
-
-    #[tokio::test]
-    async fn ad_spend_sums_networks() {
-        let (pool, shop) = setup().await;
-        let day = NaiveDate::from_ymd_opt(2026, 12, 8).unwrap();
-        assert_eq!(ad_spend_on(&pool, shop, day).await.unwrap(), None);
-        put_ad_spend(&pool, shop, "meta", day, 153_000)
-            .await
-            .unwrap();
-        put_ad_spend(&pool, shop, "google_ads", day, 102_000)
-            .await
-            .unwrap();
-        put_ad_spend(&pool, shop, "meta", day, 153_000)
-            .await
-            .unwrap();
-        assert_eq!(ad_spend_on(&pool, shop, day).await.unwrap(), Some(255_000));
     }
 }

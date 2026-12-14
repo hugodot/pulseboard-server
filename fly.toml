@@ -7,7 +7,7 @@ primary_region = "syd"
 [build]
   dockerfile = "Dockerfile"
 
-# Not secret. Secrets (master key, admin token, OAuth apps) are set with
+# Not secret. Secrets (master key, admin token, the Shopify app) are set with
 # `fly secrets set`, never written here.
 [env]
   PULSEBOARD_PUBLIC_URL = "https://api.pulseboard.example"
