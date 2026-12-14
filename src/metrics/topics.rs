@@ -58,17 +58,34 @@ pub fn tag_label(tag: &str) -> String {
 impl Topics {
     pub async fn compute(w: &dyn Warehouse, shop: &Shop, f: &TimeFrame) -> Result<Self> {
         let params: [Param; 2] = [f.week_start().into(), f.today_start().into()];
-        let rows = w.query(shop, include_str!("sql/topics.sql"), &params).await?;
+        let rows = w
+            .query(shop, include_str!("sql/topics.sql"), &params)
+            .await?;
         let tags = rows
             .iter()
-            .map(|row| Ok((tag_label(&row.text("tag_name")?), row.int("tickets")? as u32)))
+            .map(|row| {
+                Ok((
+                    tag_label(&row.text("tag_name")?),
+                    row.int("tickets")? as u32,
+                ))
+            })
             .collect::<Result<Vec<_>>>()?;
-        let params: [Param; 3] = [f.prev_week_start().into(), f.week_start().into(), f.today_start().into()];
-        let totals = w.query(shop, include_str!("sql/topics_totals.sql"), &params).await?;
+        let params: [Param; 3] = [
+            f.prev_week_start().into(),
+            f.week_start().into(),
+            f.today_start().into(),
+        ];
+        let totals = w
+            .query(shop, include_str!("sql/topics_totals.sql"), &params)
+            .await?;
         let (tickets, prev_tickets) = match totals.first() {
             Some(row) => (row.int("this_week")? as u32, row.int("last_week")? as u32),
             None => (0, 0),
         };
-        Ok(Topics { tags, tickets, prev_tickets })
+        Ok(Topics {
+            tags,
+            tickets,
+            prev_tickets,
+        })
     }
 }

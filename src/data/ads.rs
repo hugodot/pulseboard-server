@@ -54,12 +54,18 @@ pub fn accounts(detail: &serde_json::Value) -> Vec<AdAccount> {
 /// Only accounts in the shop's currency can be added to its sales. Spend in
 /// another currency is left out rather than mixed in at the wrong value.
 pub fn usable<'a>(accounts: &'a [AdAccount], shop: &Shop) -> Vec<&'a AdAccount> {
-    accounts.iter().filter(|a| a.currency.eq_ignore_ascii_case(&shop.currency)).collect()
+    accounts
+        .iter()
+        .filter(|a| a.currency.eq_ignore_ascii_case(&shop.currency))
+        .collect()
 }
 
 /// A decimal amount as text, `"5339.5"`, in cents.
 pub fn parse_amount_cents(text: &str) -> Option<i64> {
-    text.trim().parse::<f64>().ok().map(|v| (v * 100.0).round() as i64)
+    text.trim()
+        .parse::<f64>()
+        .ok()
+        .map(|v| (v * 100.0).round() as i64)
 }
 
 /// Add up rows that share a day.
@@ -91,13 +97,31 @@ mod tests {
     fn days_are_summed() {
         let day = |d| NaiveDate::from_ymd_opt(2026, 12, d).unwrap();
         let rows = vec![
-            DaySpend { day: day(2), cents: 100 },
-            DaySpend { day: day(1), cents: 50 },
-            DaySpend { day: day(2), cents: 25 },
+            DaySpend {
+                day: day(2),
+                cents: 100,
+            },
+            DaySpend {
+                day: day(1),
+                cents: 50,
+            },
+            DaySpend {
+                day: day(2),
+                cents: 25,
+            },
         ];
         assert_eq!(
             sum_by_day(rows),
-            vec![DaySpend { day: day(1), cents: 50 }, DaySpend { day: day(2), cents: 125 }]
+            vec![
+                DaySpend {
+                    day: day(1),
+                    cents: 50
+                },
+                DaySpend {
+                    day: day(2),
+                    cents: 125
+                }
+            ]
         );
     }
 }

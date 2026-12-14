@@ -12,7 +12,9 @@ const PLOT_H: f64 = 118.0;
 pub fn render(m: &ThisWeek, f: &Frame) -> Canvas {
     let mut c = Canvas::new();
     let cur = m.currency.as_str();
-    let badge = m.change_percent().map(|p| (Trend::of(p), format!("{} vs LW", percent1(p.abs()))));
+    let badge = m
+        .change_percent()
+        .map(|p| (Trend::of(p), format!("{} vs LW", percent1(p.abs()))));
     frame::header(
         &mut c,
         &Header {
@@ -50,8 +52,17 @@ pub fn render(m: &ThisWeek, f: &Frame) -> Canvas {
 
     frame::divider(&mut c);
     let before = format!("{} before", thousands(m.prev_orders as i64));
-    frame::stat(&mut c, 81, "ORDERS", &thousands(m.orders as i64), Some(&before));
-    let average = m.average_order_cents().map(|a| money_exact(a, cur)).unwrap_or_else(|| "–".into());
+    frame::stat(
+        &mut c,
+        81,
+        "ORDERS",
+        &thousands(m.orders as i64),
+        Some(&before),
+    );
+    let average = m
+        .average_order_cents()
+        .map(|a| money_exact(a, cur))
+        .unwrap_or_else(|| "–".into());
     frame::stat(&mut c, 141, "AVG ORDER", &average, None);
     let (best, cents) = m.best_day();
     frame::stat(

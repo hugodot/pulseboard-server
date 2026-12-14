@@ -26,7 +26,12 @@ impl Satisfaction {
 
     pub fn average(&self) -> Option<f64> {
         let n = self.surveys();
-        let sum: u32 = self.by_star.iter().enumerate().map(|(i, c)| (i as u32 + 1) * c).sum();
+        let sum: u32 = self
+            .by_star
+            .iter()
+            .enumerate()
+            .map(|(i, c)| (i as u32 + 1) * c)
+            .sum();
         (n > 0).then(|| sum as f64 / n as f64)
     }
 
@@ -37,7 +42,9 @@ impl Satisfaction {
     /// Change in the average, compared at one decimal as it is shown.
     pub fn change(&self) -> Option<f64> {
         let round1 = |v: f64| (v * 10.0).round() / 10.0;
-        Some(round1(round1(self.average()?) - round1(self.prev_average()?)))
+        Some(round1(
+            round1(self.average()?) - round1(self.prev_average()?),
+        ))
     }
 
     /// Surveys rated one or two stars.
@@ -58,8 +65,15 @@ impl Satisfaction {
 impl Satisfaction {
     pub async fn compute(w: &dyn Warehouse, shop: &Shop, f: &TimeFrame) -> Result<Self> {
         let params: [Param; 2] = [f.prev_week_start().into(), f.today_start().into()];
-        let rows = w.query(shop, include_str!("sql/satisfaction.sql"), &params).await?;
-        let mut m = Satisfaction { by_star: [0; 5], prev_score_sum: 0, prev_surveys: 0, top_low_tag: None };
+        let rows = w
+            .query(shop, include_str!("sql/satisfaction.sql"), &params)
+            .await?;
+        let mut m = Satisfaction {
+            by_star: [0; 5],
+            prev_score_sum: 0,
+            prev_surveys: 0,
+            top_low_tag: None,
+        };
         for row in &rows {
             let score = row.int("score")?.clamp(1, 5) as u32;
             if row.time("scored_at")? >= f.week_start() {
@@ -70,9 +84,14 @@ impl Satisfaction {
             }
         }
         let params: [Param; 2] = [f.week_start().into(), f.today_start().into()];
-        let low = w.query(shop, include_str!("sql/satisfaction_low_tags.sql"), &params).await?;
+        let low = w
+            .query(shop, include_str!("sql/satisfaction_low_tags.sql"), &params)
+            .await?;
         if let Some(row) = low.first() {
-            m.top_low_tag = Some((super::topics::tag_label(&row.text("tag_name")?), row.int("low_ratings")? as u32));
+            m.top_low_tag = Some((
+                super::topics::tag_label(&row.text("tag_name")?),
+                row.int("low_ratings")? as u32,
+            ));
         }
         Ok(m)
     }

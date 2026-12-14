@@ -19,7 +19,10 @@ pub fn render(m: &Satisfaction, f: &Frame, loud: bool) -> Canvas {
         &Header {
             title: "SATISFACTION",
             subtitle: "Support ratings, last 7 days",
-            number: &m.average().map(|a| format!("{a:.1}/5")).unwrap_or_else(|| "–".into()),
+            number: &m
+                .average()
+                .map(|a| format!("{a:.1}/5"))
+                .unwrap_or_else(|| "–".into()),
             badge,
             loud,
         },
@@ -31,8 +34,20 @@ pub fn render(m: &Satisfaction, f: &Frame, loud: bool) -> Canvas {
     for (row, stars) in (1..=5usize).rev().enumerate() {
         let n = m.by_star[stars - 1];
         let label = format!("{stars} star{}", if stars == 1 { "" } else { "s" });
-        let share = if surveys > 0 { n as f64 / surveys as f64 } else { 0.0 };
-        frame::bar_row(&mut c, 97 + 31 * row as i32, 20, &label, &n.to_string(), share, 223);
+        let share = if surveys > 0 {
+            n as f64 / surveys as f64
+        } else {
+            0.0
+        };
+        frame::bar_row(
+            &mut c,
+            97 + 31 * row as i32,
+            20,
+            &label,
+            &n.to_string(),
+            share,
+            223,
+        );
     }
 
     frame::dark_panel(&mut c);
@@ -48,7 +63,13 @@ pub fn render(m: &Satisfaction, f: &Frame, loud: bool) -> Canvas {
             for (i, line) in frame::wrap(tag, font, 113, 1).iter().enumerate() {
                 c.text(PANEL_X, 212 + 18 * i as i32, font, line, WHITE);
             }
-            c.text(PANEL_X, 240, NOTE, &format!("{tickets} of {low} tickets"), WHITE);
+            c.text(
+                PANEL_X,
+                240,
+                NOTE,
+                &format!("{tickets} of {low} tickets"),
+                WHITE,
+            );
         }
         None => {
             c.text(PANEL_X, 212, Font::sans_bold(16), "None", WHITE);

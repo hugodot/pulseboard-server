@@ -68,7 +68,9 @@ const SUBJECT_PHRASES: [&str; 8] = [
 /// Does a ticket ask where an order is? Yes if it carries one of the shop's
 /// tags for that, or else if its subject says so.
 pub fn is_wismo(subject: &str, tags: &[String], wismo_tags: &[String]) -> bool {
-    let tagged = tags.iter().any(|t| wismo_tags.iter().any(|w| w.eq_ignore_ascii_case(t)));
+    let tagged = tags
+        .iter()
+        .any(|t| wismo_tags.iter().any(|w| w.eq_ignore_ascii_case(t)));
     let subject = subject.to_lowercase().replace('’', "'");
     tagged || SUBJECT_PHRASES.iter().any(|p| subject.contains(p))
 }
@@ -82,12 +84,20 @@ pub struct TaggedTicket {
 }
 
 /// Fold one-row-per-tag results into tickets, keeping their order.
-pub fn group_by_ticket(rows: &[crate::data::warehouse::Row], time_column: &str) -> Result<Vec<TaggedTicket>> {
+pub fn group_by_ticket(
+    rows: &[crate::data::warehouse::Row],
+    time_column: &str,
+) -> Result<Vec<TaggedTicket>> {
     let mut out: Vec<TaggedTicket> = Vec::new();
     for row in rows {
         let id = row.int("ticket_id")?;
         if out.last().is_none_or(|t| t.id != id) {
-            out.push(TaggedTicket { id, subject: row.text("subject")?, at: row.time(time_column)?, tags: Vec::new() });
+            out.push(TaggedTicket {
+                id,
+                subject: row.text("subject")?,
+                at: row.time(time_column)?,
+                tags: Vec::new(),
+            });
         }
         if let Some(tag) = row.opt_text("tag_name")? {
             out.last_mut().expect("just pushed").tags.push(tag);
@@ -106,7 +116,9 @@ impl WhereIsIt {
         late_to_ship: u32,
     ) -> Result<Self> {
         let params: [Param; 2] = [f.week_start().into(), f.now.into()];
-        let rows = w.query(shop, include_str!("sql/wismo_tickets.sql"), &params).await?;
+        let rows = w
+            .query(shop, include_str!("sql/wismo_tickets.sql"), &params)
+            .await?;
         let last_week_now = f.same_time_days_ago(7);
 
         let mut m = WhereIsIt {
@@ -135,7 +147,13 @@ impl WhereIsIt {
             }
         }
 
-        let waiting = w.query(shop, include_str!("sql/waiting_tickets.sql"), &[f.now.into()]).await?;
+        let waiting = w
+            .query(
+                shop,
+                include_str!("sql/waiting_tickets.sql"),
+                &[f.now.into()],
+            )
+            .await?;
         m.unanswered = group_by_ticket(&waiting, "last_received_message_at")?
             .iter()
             .filter(|t| is_wismo(&t.subject, &t.tags, &settings.wismo_tags))

@@ -28,7 +28,13 @@ pub fn render(m: &Topics, f: &Frame) -> Canvas {
 
     let most = m.tags.first().map(|t| t.1).unwrap_or(0).max(1) as f64;
     for (i, (tag, tickets)) in m.tags.iter().take(5).enumerate() {
-        frame::ranked_row(&mut c, i as i32, tag, &tickets.to_string(), *tickets as f64 / most);
+        frame::ranked_row(
+            &mut c,
+            i as i32,
+            tag,
+            &tickets.to_string(),
+            *tickets as f64 / most,
+        );
     }
     if m.tags.is_empty() {
         c.text(frame::LEFT, 86, frame::ROW, "No tagged tickets", BLACK);
@@ -51,7 +57,13 @@ pub fn render(m: &Topics, f: &Frame) -> Canvas {
     frame::panel_rule(&mut c, 171);
     c.text(PANEL_X, 179, LABEL, "TICKETS A DAY", WHITE);
     let per_day = (m.tickets as f64 / 7.0).round() as i64;
-    c.text(PANEL_X, 198, Font::sans_bold(30), &per_day.to_string(), WHITE);
+    c.text(
+        PANEL_X,
+        198,
+        Font::sans_bold(30),
+        &per_day.to_string(),
+        WHITE,
+    );
     let before = (m.prev_tickets as f64 / 7.0).round() as i64;
     c.text(PANEL_X, 241, NOTE, &format!("{before} last week"), WHITE);
 

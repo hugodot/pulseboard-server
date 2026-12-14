@@ -78,8 +78,14 @@ impl BestSellers {
 
 impl BestSellers {
     pub async fn compute(w: &dyn Warehouse, shop: &Shop, f: &TimeFrame) -> Result<Self> {
-        let params: [Param; 3] = [f.prev_week_start().into(), f.week_start().into(), f.today_start().into()];
-        let rows = w.query(shop, include_str!("sql/best_sellers.sql"), &params).await?;
+        let params: [Param; 3] = [
+            f.prev_week_start().into(),
+            f.week_start().into(),
+            f.today_start().into(),
+        ];
+        let rows = w
+            .query(shop, include_str!("sql/best_sellers.sql"), &params)
+            .await?;
         let top = rows
             .iter()
             .map(|row| {
@@ -91,6 +97,8 @@ impl BestSellers {
             })
             .collect::<Result<Vec<_>>>()?;
         // A product that sold nothing this week is not a best seller.
-        Ok(BestSellers { top: top.into_iter().filter(|s| s.units > 0).collect() })
+        Ok(BestSellers {
+            top: top.into_iter().filter(|s| s.units > 0).collect(),
+        })
     }
 }

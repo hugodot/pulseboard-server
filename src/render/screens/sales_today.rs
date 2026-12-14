@@ -21,9 +21,9 @@ pub fn render(m: &SalesToday, f: &Frame) -> Canvas {
     let day = weekday_short(m.weekday);
     let cur = m.currency.as_str();
 
-    let badge = m.change_percent().map(|p| {
-        (Trend::of(p), format!("{} vs last {day}", percent1(p.abs())))
-    });
+    let badge = m
+        .change_percent()
+        .map(|p| (Trend::of(p), format!("{} vs last {day}", percent1(p.abs()))));
     frame::header(
         &mut c,
         &Header {
@@ -39,7 +39,13 @@ pub fn render(m: &SalesToday, f: &Frame) -> Canvas {
 
     frame::divider(&mut c);
     let last_week_orders = format!("{} last {day}", m.last_week_to_now_orders);
-    frame::stat(&mut c, 81, "ORDERS", &m.orders.to_string(), Some(&last_week_orders));
+    frame::stat(
+        &mut c,
+        81,
+        "ORDERS",
+        &m.orders.to_string(),
+        Some(&last_week_orders),
+    );
     let average = m
         .average_order_cents()
         .map(|a| money_exact(a, cur))
@@ -60,7 +66,13 @@ fn chart(c: &mut Canvas, m: &SalesToday, day: &str) {
     // Legend.
     c.text(LEFT, 81, LABEL, "TODAY", BLACK);
     c.fill(Rect::new(54, 87, 19, 3), BLACK);
-    c.text(84, 81, LABEL, &format!("LAST {}", day.to_uppercase()), BLACK);
+    c.text(
+        84,
+        81,
+        LABEL,
+        &format!("LAST {}", day.to_uppercase()),
+        BLACK,
+    );
     for x in [145, 152, 159] {
         c.fill(Rect::new(x, 88, 4, 1), BLACK);
     }
@@ -72,11 +84,20 @@ fn chart(c: &mut Canvas, m: &SalesToday, day: &str) {
     // Axis and hour labels.
     c.fill(Rect::new(LEFT, BASELINE, 241, 2), BLACK);
     for hour in [0, 6, 12, 18, 24] {
-        c.text(x_at(hour as f64) - 7, 235, NOTE, &format!("{hour:02}"), BLACK);
+        c.text(
+            x_at(hour as f64) - 7,
+            235,
+            NOTE,
+            &format!("{hour:02}"),
+            BLACK,
+        );
     }
 
     let pace_total = m.on_pace_for_cents().unwrap_or(0);
-    let top = pace_total.max(m.last_week_total_cents).max(m.sales_cents).max(1) as f64;
+    let top = pace_total
+        .max(m.last_week_total_cents)
+        .max(m.sales_cents)
+        .max(1) as f64;
     let y_at = |cents: i64| BASELINE - (cents as f64 / top * PLOT_H).round() as i32;
 
     // Last week: a dashed line across the whole day.
@@ -86,7 +107,9 @@ fn chart(c: &mut Canvas, m: &SalesToday, day: &str) {
     }
     let mut phase = 0;
     for pair in points.windows(2) {
-        c.dashed_line(pair[0].0, pair[0].1, pair[1].0, pair[1].1, 4, 2, &mut phase, BLACK);
+        c.dashed_line(
+            pair[0].0, pair[0].1, pair[1].0, pair[1].1, 4, 2, &mut phase, BLACK,
+        );
     }
 
     let now_x = x_at(m.now_hour);

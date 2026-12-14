@@ -15,14 +15,25 @@ fn mover(c: &mut Canvas, y: i32, label: &str, seller: Option<&Seller>, trend: Tr
     let name = frame::ellipsize(&seller.name, Font::sans_bold(16), 113);
     c.text(PANEL_X, y + 16, Font::sans_bold(16), &name, WHITE);
     frame::panel_arrow(c, y + 41, trend);
-    let change = seller.change_percent().map(|p| percent0(p.abs())).unwrap_or_default();
+    let change = seller
+        .change_percent()
+        .map(|p| percent0(p.abs()))
+        .unwrap_or_default();
     c.text(PANEL_X + 14, y + 35, Font::sans_bold(24), &change, WHITE);
-    c.text(PANEL_X, y + 62, NOTE, &format!("{} last week", seller.last_week_units), WHITE);
+    c.text(
+        PANEL_X,
+        y + 62,
+        NOTE,
+        &format!("{} last week", seller.last_week_units),
+        WHITE,
+    );
 }
 
 pub fn render(m: &BestSellers, f: &Frame) -> Canvas {
     let mut c = Canvas::new();
-    let badge = m.change_percent().map(|p| (Trend::of(p), format!("{} vs LW", percent0(p.abs()))));
+    let badge = m
+        .change_percent()
+        .map(|p| (Trend::of(p), format!("{} vs LW", percent0(p.abs()))));
     frame::header(
         &mut c,
         &Header {
@@ -36,7 +47,13 @@ pub fn render(m: &BestSellers, f: &Frame) -> Canvas {
 
     let most = m.top.first().map(|s| s.units).unwrap_or(0).max(1) as f64;
     for (i, seller) in m.top.iter().take(5).enumerate() {
-        frame::ranked_row(&mut c, i as i32, &seller.name, &seller.units.to_string(), seller.units as f64 / most);
+        frame::ranked_row(
+            &mut c,
+            i as i32,
+            &seller.name,
+            &seller.units.to_string(),
+            seller.units as f64 / most,
+        );
     }
     if m.top.is_empty() {
         c.text(frame::LEFT, 86, frame::ROW, "Nothing sold this week", BLACK);

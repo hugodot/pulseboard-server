@@ -60,7 +60,11 @@ mod tests {
             store: Some("The Extremely Long Named Outdoor Clothing Company of Vermont".into()),
             updated: "09:05".into(),
         };
-        let canvas = render(&ScreenData::example(ScreenKind::SalesToday), &frame, &Thresholds::default());
+        let canvas = render(
+            &ScreenData::example(ScreenKind::SalesToday),
+            &frame,
+            &Thresholds::default(),
+        );
         assert_eq!(canvas.layout_problems(), Vec::<String>::new());
     }
 }

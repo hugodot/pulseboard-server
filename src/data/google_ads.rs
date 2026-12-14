@@ -59,8 +59,20 @@ impl GoogleAds {
         )
     }
 
-    pub fn with_urls(http: reqwest::Client, app: Option<OAuthApp>, api_url: String, auth_url: String, token_url: String) -> Self {
-        Self { http, api_url, auth_url, token_url, app }
+    pub fn with_urls(
+        http: reqwest::Client,
+        app: Option<OAuthApp>,
+        api_url: String,
+        auth_url: String,
+        token_url: String,
+    ) -> Self {
+        Self {
+            http,
+            api_url,
+            auth_url,
+            token_url,
+            app,
+        }
     }
 
     fn app(&self) -> Result<&OAuthApp> {
@@ -120,13 +132,17 @@ impl GoogleAds {
     /// accounts are left out, since they hold no spend of their own.
     pub async fn ad_accounts(&self, access_token: &str) -> Result<Vec<AdAccount>> {
         let url = format!("{}/customers:listAccessibleCustomers", self.api_url);
-        let listed: Accessible = self.send(self.http.get(&url).bearer_auth(access_token)).await?;
+        let listed: Accessible = self
+            .send(self.http.get(&url).bearer_auth(access_token))
+            .await?;
         let mut out = Vec::new();
         for name in listed.resource_names {
             let id = name.trim_start_matches("customers/").to_string();
             let query = "SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.time_zone, customer.manager FROM customer";
             // An account the owner can see but not query (closed, say) is skipped.
-            let Ok(rows) = self.search(access_token, &id, query).await else { continue };
+            let Ok(rows) = self.search(access_token, &id, query).await else {
+                continue;
+            };
             for row in rows {
                 let customer = &row["customer"];
                 if customer["manager"].as_bool().unwrap_or(false) {
@@ -134,9 +150,18 @@ impl GoogleAds {
                 }
                 out.push(AdAccount {
                     id: id.clone(),
-                    name: customer["descriptiveName"].as_str().unwrap_or(&id).to_string(),
-                    currency: customer["currencyCode"].as_str().unwrap_or_default().to_string(),
-                    timezone: customer["timeZone"].as_str().unwrap_or_default().to_string(),
+                    name: customer["descriptiveName"]
+                        .as_str()
+                        .unwrap_or(&id)
+                        .to_string(),
+                    currency: customer["currencyCode"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string(),
+                    timezone: customer["timeZone"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string(),
                 });
             }
         }
@@ -145,51 +170,78 @@ impl GoogleAds {
 
     /// Spend per day for one account, both dates included, in the account's
     /// own currency and time zone.
-    pub async fn account_spend(&self, access_token: &str, customer_id: &str, from: NaiveDate, to: NaiveDate) -> Result<Vec<DaySpend>> {
+    pub async fn account_spend(
+        &self,
+        access_token: &str,
+        customer_id: &str,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> Result<Vec<DaySpend>> {
         let query = format!(
             "SELECT segments.date, metrics.cost_micros FROM customer WHERE segments.date BETWEEN '{from}' AND '{to}'"
         );
         let mut out = Vec::new();
         for row in self.search(access_token, customer_id, &query).await? {
             let date = row["segments"]["date"].as_str().unwrap_or_default();
-            let day = NaiveDate::parse_from_str(date, "%Y-%m-%d")
-                .map_err(|_| Error::Upstream(format!("Google sent a date it should not: {date}")))?;
+            let day = NaiveDate::parse_from_str(date, "%Y-%m-%d").map_err(|_| {
+                Error::Upstream(format!("Google sent a date it should not: {date}"))
+            })?;
             // 64-bit numbers arrive as text in JSON.
             let micros = match &row["metrics"]["costMicros"] {
                 serde_json::Value::String(s) => s.parse::<i64>().unwrap_or(0),
                 other => other.as_i64().unwrap_or(0),
             };
             // A micro is a millionth of the currency unit; a cent is 10,000.
-            out.push(DaySpend { day, cents: (micros as f64 / 10_000.0).round() as i64 });
+            out.push(DaySpend {
+                day,
+                cents: (micros as f64 / 10_000.0).round() as i64,
+            });
         }
         Ok(out)
     }
 
-    async fn search(&self, access_token: &str, customer_id: &str, query: &str) -> Result<Vec<serde_json::Value>> {
+    async fn search(
+        &self,
+        access_token: &str,
+        customer_id: &str,
+        query: &str,
+    ) -> Result<Vec<serde_json::Value>> {
         let id: String = customer_id.chars().filter(|c| c.is_ascii_digit()).collect();
         let url = format!("{}/customers/{id}/googleAds:searchStream", self.api_url);
         let chunks: Vec<Chunk> = self
-            .send(self.http.post(&url).bearer_auth(access_token).json(&serde_json::json!({ "query": query })))
+            .send(
+                self.http
+                    .post(&url)
+                    .bearer_auth(access_token)
+                    .json(&serde_json::json!({ "query": query })),
+            )
             .await?;
         Ok(chunks.into_iter().flat_map(|c| c.results).collect())
     }
 
-    async fn send<T: serde::de::DeserializeOwned>(&self, request: reqwest::RequestBuilder) -> Result<T> {
+    async fn send<T: serde::de::DeserializeOwned>(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> Result<T> {
         let response = request.send().await?;
         let status = response.status();
         let body = response.text().await?;
         let parsed: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
         // The token endpoint and the Ads API word their errors differently.
-        let failed = parsed.get("error").is_some() || parsed.get(0).and_then(|c| c.get("error")).is_some();
+        let failed =
+            parsed.get("error").is_some() || parsed.get(0).and_then(|c| c.get("error")).is_some();
         if !status.is_success() || failed {
             let message = parsed["error_description"]
                 .as_str()
                 .or_else(|| parsed["error"]["message"].as_str())
                 .or_else(|| parsed[0]["error"]["message"].as_str())
                 .unwrap_or("no detail");
-            return Err(Error::Upstream(format!("Google answered {status}: {message}")));
+            return Err(Error::Upstream(format!(
+                "Google answered {status}: {message}"
+            )));
         }
-        serde_json::from_value(parsed).map_err(|e| Error::Upstream(format!("Google sent something unexpected: {e}")))
+        serde_json::from_value(parsed)
+            .map_err(|e| Error::Upstream(format!("Google sent something unexpected: {e}")))
     }
 }
 

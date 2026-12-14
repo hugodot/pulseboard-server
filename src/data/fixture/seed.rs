@@ -38,7 +38,9 @@ pub fn now(tz: Tz) -> DateTime<Utc> {
 /// A local time as UTC: `day` days from today, `secs` after local midnight.
 /// `secs` may run past midnight.
 fn at(tz: Tz, day: i64, secs: i64) -> DateTime<Utc> {
-    let midnight = (today() + Duration::days(day)).and_hms_opt(0, 0, 0).expect("midnight");
+    let midnight = (today() + Duration::days(day))
+        .and_hms_opt(0, 0, 0)
+        .expect("midnight");
     local_to_utc(tz, midnight) + Duration::seconds(secs)
 }
 
@@ -47,7 +49,9 @@ fn at(tz: Tz, day: i64, secs: i64) -> DateTime<Utc> {
 /// Orders, sales (dollars) and returning-customer orders per day.
 /// Index 0 is day -14, index 13 is day -1.
 const ORDERS: [i64; 14] = [84, 78, 112, 81, 74, 87, 74, 88, 70, 72, 48, 44, 150, 140];
-const SALES: [i64; 14] = [6620, 6180, 8940, 6410, 5820, 6890, 5490, 6960, 5530, 5690, 3790, 3480, 12000, 11470];
+const SALES: [i64; 14] = [
+    6620, 6180, 8940, 6410, 5820, 6890, 5490, 6960, 5530, 5690, 3790, 3480, 12000, 11470,
+];
 const RETURNING: [i64; 14] = [29, 27, 39, 28, 26, 31, 27, 33, 27, 28, 19, 17, 56, 53];
 /// Sales from returning customers over days -7..-1, in cents: 233 orders at
 /// an average of $91. New customers make up the rest of the week's $48,920.
@@ -123,12 +127,26 @@ pub const PRODUCTS: [&str; 17] = [
     "Wool Scarf",
 ];
 /// Units sold per product over days -7..-1, and over days -14..-8.
-const UNITS_THIS_WEEK: [i64; 17] = [96, 71, 64, 58, 44, 40, 38, 36, 34, 32, 30, 28, 26, 24, 22, 20, 18];
-const UNITS_LAST_WEEK: [i64; 17] = [88, 62, 82, 36, 38, 38, 36, 35, 33, 30, 29, 27, 25, 23, 21, 19, 17];
+const UNITS_THIS_WEEK: [i64; 17] = [
+    96, 71, 64, 58, 44, 40, 38, 36, 34, 32, 30, 28, 26, 24, 22, 20, 18,
+];
+const UNITS_LAST_WEEK: [i64; 17] = [
+    88, 62, 82, 36, 38, 38, 36, 35, 33, 30, 29, 27, 25, 23, 21, 19, 17,
+];
 
 /// Refunds made over days -7..-1: `(product, orders)`. 42 orders, $2,184.
-const REFUNDED_THIS_WEEK: [(usize, i64); 10] =
-    [(2, 9), (1, 7), (0, 6), (3, 5), (4, 4), (5, 3), (6, 3), (7, 2), (8, 2), (9, 1)];
+const REFUNDED_THIS_WEEK: [(usize, i64); 10] = [
+    (2, 9),
+    (1, 7),
+    (0, 6),
+    (3, 5),
+    (4, 4),
+    (5, 3),
+    (6, 3),
+    (7, 2),
+    (8, 2),
+    (9, 1),
+];
 const REFUNDED_CENTS: i64 = 218_400;
 const FULL_REFUNDS: i64 = 17;
 
@@ -150,7 +168,9 @@ const OTHER_TAGS: [(&str, i64); 9] = [
 ];
 
 /// Ad spend per day in dollars, days -14..-1, across both networks.
-pub const AD_SPEND: [i64; 14] = [1470, 1380, 1990, 1420, 1290, 1530, 1220, 1590, 1420, 1480, 1010, 950, 2650, 2550];
+pub const AD_SPEND: [i64; 14] = [
+    1470, 1380, 1990, 1420, 1290, 1530, 1220, 1590, 1420, 1480, 1010, 950, 2650, 2550,
+];
 
 // ---- Small deterministic helpers -------------------------------------------
 
@@ -160,23 +180,34 @@ fn split(total: i64, n: i64, salt: i64) -> Vec<i64> {
     if n <= 0 {
         return Vec::new();
     }
-    let weights: Vec<i64> = (0..n).map(|i| 60 + (i * 37 + salt * 11).rem_euclid(80)).collect();
+    let weights: Vec<i64> = (0..n)
+        .map(|i| 60 + (i * 37 + salt * 11).rem_euclid(80))
+        .collect();
     let sum: i64 = weights.iter().sum();
     let mut parts: Vec<i64> = weights.iter().map(|w| (total * w / sum) / 5 * 5).collect();
     let used: i64 = parts.iter().take(n as usize - 1).sum();
     parts[n as usize - 1] = total - used;
-    assert!(parts.iter().all(|p| *p > 0), "split({total}, {n}) left a part empty");
+    assert!(
+        parts.iter().all(|p| *p > 0),
+        "split({total}, {n}) left a part empty"
+    );
     parts
 }
 
 /// `k` of `n` positions, spread evenly.
 fn spread_flags(n: i64, k: i64) -> Vec<bool> {
-    (0..n).map(|i| (i + 1) * k / n.max(1) > i * k / n.max(1)).collect()
+    (0..n)
+        .map(|i| (i + 1) * k / n.max(1) > i * k / n.max(1))
+        .collect()
 }
 
 /// How busy each hour is, for orders and for tickets.
-const ORDER_HOURS: [i64; 24] = [2, 2, 1, 1, 1, 2, 4, 6, 10, 12, 14, 14, 14, 12, 12, 10, 10, 10, 10, 12, 12, 10, 6, 4];
-const TICKET_HOURS: [i64; 24] = [1, 1, 1, 1, 1, 1, 2, 6, 8, 10, 12, 12, 12, 12, 12, 10, 10, 8, 8, 8, 6, 4, 2, 2];
+const ORDER_HOURS: [i64; 24] = [
+    2, 2, 1, 1, 1, 2, 4, 6, 10, 12, 14, 14, 14, 12, 12, 10, 10, 10, 10, 12, 12, 10, 6, 4,
+];
+const TICKET_HOURS: [i64; 24] = [
+    1, 1, 1, 1, 1, 1, 2, 6, 8, 10, 12, 12, 12, 12, 12, 10, 10, 8, 8, 8, 6, 4, 2, 2,
+];
 
 /// `n` times of day (seconds) between two minutes, following an hourly
 /// profile, in order.
@@ -199,7 +230,9 @@ fn times(n: i64, from_min: i64, to_min: i64, profile: &[i64; 24]) -> Vec<i64> {
 
 /// `n` times spaced evenly between two minutes.
 fn even_times(n: i64, from_min: i64, to_min: i64) -> Vec<i64> {
-    (0..n).map(|i| from_min * 60 + (to_min - from_min) * 60 * (2 * i + 1) / (2 * n)).collect()
+    (0..n)
+        .map(|i| from_min * 60 + (to_min - from_min) * 60 * (2 * i + 1) / (2 * n))
+        .collect()
 }
 
 // ---- Orders -----------------------------------------------------------------
@@ -251,7 +284,14 @@ fn bucket_day(day: i64, buckets: &[(i64, i64, i64, i64)], returning: i64) -> Vec
 
 /// A day given only its totals. `before_cut` puts that many orders before
 /// 14:30 and the rest after.
-fn plain_day(day: i64, n: i64, cents: i64, returning: i64, returning_cents: i64, before_cut: Option<i64>) -> Vec<Order> {
+fn plain_day(
+    day: i64,
+    n: i64,
+    cents: i64,
+    returning: i64,
+    returning_cents: i64,
+    before_cut: Option<i64>,
+) -> Vec<Order> {
     let secs = match before_cut {
         Some(before) => {
             let mut t = times(before, 0, NOW_MIN, &ORDER_HOURS);
@@ -266,7 +306,11 @@ fn plain_day(day: i64, n: i64, cents: i64, returning: i64, returning_cents: i64,
     secs.into_iter()
         .zip(flags)
         .map(|(s, flag)| {
-            let amount = if flag { from_returning.next() } else { from_new.next() };
+            let amount = if flag {
+                from_returning.next()
+            } else {
+                from_new.next()
+            };
             order(day, s, amount.expect("as many amounts as orders"), flag)
         })
         .collect()
@@ -309,7 +353,11 @@ fn build_orders() -> Vec<Order> {
 
     // Last Wednesday and today follow an hourly plan.
     let last_wednesday = bucket_day(-7, &LAST_WEDNESDAY, RETURNING[7]);
-    let wednesday_returning: i64 = last_wednesday.iter().filter(|o| o.returning).map(|o| o.cents).sum();
+    let wednesday_returning: i64 = last_wednesday
+        .iter()
+        .filter(|o| o.returning)
+        .map(|o| o.cents)
+        .sum();
     orders.extend(last_wednesday);
     orders.extend(bucket_day(0, &TODAY, 19));
 
@@ -335,13 +383,32 @@ fn build_orders() -> Vec<Order> {
         };
         // Monday: 82 orders before 14:30 and 68 after, for the late-order counts.
         let before_cut = (day == -2).then_some(82);
-        orders.extend(plain_day(day, ORDERS[i], SALES[i] * 100, RETURNING[i], returning_cents, before_cut));
+        orders.extend(plain_day(
+            day,
+            ORDERS[i],
+            SALES[i] * 100,
+            RETURNING[i],
+            returning_cents,
+            before_cut,
+        ));
     }
     orders.sort_by_key(|o| (o.day, o.secs));
 
     // What each order holds.
-    give_items(&mut orders.iter_mut().filter(|o| (-14..-7).contains(&o.day)).collect::<Vec<_>>(), &UNITS_LAST_WEEK);
-    give_items(&mut orders.iter_mut().filter(|o| (-7..0).contains(&o.day)).collect::<Vec<_>>(), &UNITS_THIS_WEEK);
+    give_items(
+        &mut orders
+            .iter_mut()
+            .filter(|o| (-14..-7).contains(&o.day))
+            .collect::<Vec<_>>(),
+        &UNITS_LAST_WEEK,
+    );
+    give_items(
+        &mut orders
+            .iter_mut()
+            .filter(|o| (-7..0).contains(&o.day))
+            .collect::<Vec<_>>(),
+        &UNITS_THIS_WEEK,
+    );
     for (i, o) in orders.iter_mut().filter(|o| o.day == 0).enumerate() {
         o.items.push(i % 17);
     }
@@ -380,8 +447,10 @@ fn ship(orders: &mut [Order]) {
     // Monday: 7 of the morning's orders and 23 of the afternoon's are still
     // waiting. Of the 120 that shipped, 25 went on Tuesday and 95 today.
     let monday: Vec<usize> = (0..orders.len()).filter(|&i| orders[i].day == -2).collect();
-    let (morning, afternoon): (Vec<usize>, Vec<usize>) =
-        monday.iter().copied().partition(|&i| orders[i].secs < NOW_MIN * 60);
+    let (morning, afternoon): (Vec<usize>, Vec<usize>) = monday
+        .iter()
+        .copied()
+        .partition(|&i| orders[i].secs < NOW_MIN * 60);
     let mut shipped = Vec::new();
     for (group, waiting) in [(&morning, 7), (&afternoon, 23)] {
         for (&i, waits) in group.iter().zip(spread_flags(group.len() as i64, waiting)) {
@@ -407,7 +476,11 @@ fn ship(orders: &mut [Order]) {
         if waits {
             orders[i].fulfilled = None;
         } else {
-            orders[i].fulfilled = Some(if n < 4 { (-1, 20 * 3600 + n * 900) } else { (0, 10 * 3600 + (n - 4) * 400) });
+            orders[i].fulfilled = Some(if n < 4 {
+                (-1, 20 * 3600 + n * 900)
+            } else {
+                (0, 10 * 3600 + (n - 4) * 400)
+            });
             n += 1;
         }
     }
@@ -435,19 +508,45 @@ fn build_refunds(orders: &mut [Order]) -> Vec<Refund> {
     let mut picks: Vec<usize> = Vec::new();
     for (product, count) in REFUNDED_THIS_WEEK {
         let found: Vec<usize> = (0..orders.len())
-            .filter(|&i| (-13..-7).contains(&orders[i].day) && orders[i].items == [product] && !picks.contains(&i))
+            .filter(|&i| {
+                (-13..-7).contains(&orders[i].day)
+                    && orders[i].items == [product]
+                    && !picks.contains(&i)
+            })
             .take(count as usize)
             .collect();
-        assert_eq!(found.len() as i64, count, "not enough single-item orders of {}", PRODUCTS[product]);
+        assert_eq!(
+            found.len() as i64,
+            count,
+            "not enough single-item orders of {}",
+            PRODUCTS[product]
+        );
         picks.extend(found);
     }
     picks.sort();
     let full = spread_flags(picks.len() as i64, FULL_REFUNDS);
-    let full_cents: i64 = picks.iter().zip(&full).filter(|(_, f)| **f).map(|(&i, _)| orders[i].cents).sum();
-    let partial_orders_cents: i64 = picks.iter().zip(&full).filter(|(_, f)| !**f).map(|(&i, _)| orders[i].cents).sum();
+    let full_cents: i64 = picks
+        .iter()
+        .zip(&full)
+        .filter(|(_, f)| **f)
+        .map(|(&i, _)| orders[i].cents)
+        .sum();
+    let partial_orders_cents: i64 = picks
+        .iter()
+        .zip(&full)
+        .filter(|(_, f)| !**f)
+        .map(|(&i, _)| orders[i].cents)
+        .sum();
     let partial_cents = REFUNDED_CENTS - full_cents;
-    assert!(partial_cents > 0 && partial_cents < partial_orders_cents, "refund plan does not add up");
-    let last_partial = picks.iter().zip(&full).rposition(|(_, f)| !*f).expect("a partial refund");
+    assert!(
+        partial_cents > 0 && partial_cents < partial_orders_cents,
+        "refund plan does not add up"
+    );
+    let last_partial = picks
+        .iter()
+        .zip(&full)
+        .rposition(|(_, f)| !*f)
+        .expect("a partial refund");
     let mut given = 0;
     for (n, (&i, &is_full)) in picks.iter().zip(&full).enumerate() {
         let cents = if is_full {
@@ -460,7 +559,11 @@ fn build_refunds(orders: &mut [Order]) -> Vec<Refund> {
             given += part;
             part
         };
-        orders[i].status = if is_full { "refunded" } else { "partially_refunded" };
+        orders[i].status = if is_full {
+            "refunded"
+        } else {
+            "partially_refunded"
+        };
         orders[i].refunded = vec![1];
         refunds.push(Refund {
             order: i,
@@ -478,13 +581,21 @@ fn build_refunds(orders: &mut [Order]) -> Vec<Refund> {
         .collect();
     assert_eq!(earlier.len(), 43);
     for (n, (&i, is_full)) in earlier.iter().zip(spread_flags(43, 14)).enumerate() {
-        orders[i].status = if is_full { "refunded" } else { "partially_refunded" };
+        orders[i].status = if is_full {
+            "refunded"
+        } else {
+            "partially_refunded"
+        };
         orders[i].refunded = vec![1];
         refunds.push(Refund {
             order: i,
             day: -13 + n as i64 * 6 / 43,
             secs: 11 * 3600 + (n as i64 % 5) * 1800,
-            cents: if is_full { orders[i].cents } else { orders[i].cents * 2 / 5 },
+            cents: if is_full {
+                orders[i].cents
+            } else {
+                orders[i].cents * 2 / 5
+            },
             full: is_full,
         });
     }
@@ -510,7 +621,13 @@ struct Ticket {
     survey: Option<Option<i64>>,
 }
 
-fn ticket(day: i64, secs: i64, tag: &'static str, subject: &str, first_reply: Option<i64>) -> Ticket {
+fn ticket(
+    day: i64,
+    secs: i64,
+    tag: &'static str,
+    subject: &str,
+    first_reply: Option<i64>,
+) -> Ticket {
     Ticket {
         day,
         secs,
@@ -528,7 +645,12 @@ fn ticket(day: i64, secs: i64, tag: &'static str, subject: &str, first_reply: Op
 
 fn subject_for(tag: &str, i: i64) -> &'static str {
     match tag {
-        "order-status" => ["Where is my order?", "Order status", "Has my order shipped?", "Tracking number"][i as usize % 4],
+        "order-status" => [
+            "Where is my order?",
+            "Order status",
+            "Has my order shipped?",
+            "Tracking number",
+        ][i as usize % 4],
         "returns" => "Return request",
         "sizing" => "Sizing question",
         "product-question" => "Question about the fabric",
@@ -542,7 +664,11 @@ fn subject_for(tag: &str, i: i64) -> &'static str {
 }
 
 /// A "where is my order?" subject on a ticket with no tag: found by its words.
-const UNTAGGED_WISMO: [&str; 3] = ["Where is my order?", "Tracking not updating", "Package hasn't arrived"];
+const UNTAGGED_WISMO: [&str; 3] = [
+    "Where is my order?",
+    "Tracking not updating",
+    "Package hasn't arrived",
+];
 
 /// The latest an ordinary ticket is created, and the latest it is answered:
 /// both before midnight, so an old ticket's reply can never fall into
@@ -591,37 +717,68 @@ fn build_tickets() -> Vec<Ticket> {
             let (n, secs) = (n as i64, secs.min(LAST_TICKET_SECS));
             // One a day carries no tag and is found by its subject.
             let t = if n == 1 {
-                ticket(day, secs, "", UNTAGGED_WISMO[i % 3], Some(ordinary_reply(secs, n)))
+                ticket(
+                    day,
+                    secs,
+                    "",
+                    UNTAGGED_WISMO[i % 3],
+                    Some(ordinary_reply(secs, n)),
+                )
             } else {
-                ticket(day, secs, "order-status", subject_for("order-status", n), Some(ordinary_reply(secs, n)))
+                ticket(
+                    day,
+                    secs,
+                    "order-status",
+                    subject_for("order-status", n),
+                    Some(ordinary_reply(secs, n)),
+                )
             };
             tickets.push(t);
         }
-        for (n, secs) in times(all - wismo, 0, 1440, &TICKET_HOURS).into_iter().enumerate() {
+        for (n, secs) in times(all - wismo, 0, 1440, &TICKET_HOURS)
+            .into_iter()
+            .enumerate()
+        {
             let n = n as i64;
             let tag = if day < -7 {
-                ["returns", "sizing", "product-question", "refund", "damaged-item", "discount-code"][n as usize % 6]
+                [
+                    "returns",
+                    "sizing",
+                    "product-question",
+                    "refund",
+                    "damaged-item",
+                    "discount-code",
+                ][n as usize % 6]
             } else {
                 other_tags.next().expect("a tag for every ticket")
             };
             // Offset by 30 s so no two tickets share a moment.
             let secs = (secs + 30).min(LAST_TICKET_SECS);
-            tickets.push(ticket(day, secs, tag, subject_for(tag, n), Some(ordinary_reply(secs, n + 3))));
+            tickets.push(ticket(
+                day,
+                secs,
+                tag,
+                subject_for(tag, n),
+                Some(ordinary_reply(secs, n + 3)),
+            ));
         }
     }
 
     // Yesterday: 20 tickets answered the same day (median 1h 12m), and 19
     // that came in after 16:00 and were answered this morning.
     const YESTERDAY_REPLIES: [i64; 20] = [
-        600, 1200, 1800, 2400, 2700, 3000, 3300, 3600, 3900, 4200, 4440, 4800, 5400, 6000, 6600, 7200, 7800, 8400,
-        9000, 9600,
+        600, 1200, 1800, 2400, 2700, 3000, 3300, 3600, 3900, 4200, 4440, 4800, 5400, 6000, 6600,
+        7200, 7800, 8400, 9000, 9600,
     ];
     let mut yesterday = Vec::new();
     for (n, secs) in even_times(20, 7 * 60, 15 * 60).into_iter().enumerate() {
         // Shuffle the reply times across the day.
         yesterday.push((secs, YESTERDAY_REPLIES[(n * 7) % 20]));
     }
-    for (n, secs) in even_times(19, 16 * 60, 23 * 60 + 30).into_iter().enumerate() {
+    for (n, secs) in even_times(19, 16 * 60, 23 * 60 + 30)
+        .into_iter()
+        .enumerate()
+    {
         yesterday.push((secs, 86_400 - secs + 7 * 3600 + n as i64 * 540));
     }
     let wismo_flags = spread_flags(39, WISMO[13]);
@@ -632,7 +789,13 @@ fn build_tickets() -> Vec<Ticket> {
             untagged_done = true;
             ticket(-1, secs, "", UNTAGGED_WISMO[1], Some(reply))
         } else if is_wismo {
-            ticket(-1, secs, "order-status", subject_for("order-status", n), Some(reply))
+            ticket(
+                -1,
+                secs,
+                "order-status",
+                subject_for("order-status", n),
+                Some(reply),
+            )
         } else {
             let tag = other_tags.next().expect("a tag for every ticket");
             ticket(-1, secs, tag, subject_for(tag, n), Some(reply))
@@ -657,14 +820,32 @@ fn build_tickets() -> Vec<Ticket> {
     }
     // 14 ask where an order is: 10 of the quick ones, and unanswered 0, 3, 5, 8.
     let quick_wismo = spread_flags(26, 10);
-    let other_today = ["returns", "sizing", "product-question", "refund", "damaged-item", "discount-code", ""];
+    let other_today = [
+        "returns",
+        "sizing",
+        "product-question",
+        "refund",
+        "damaged-item",
+        "discount-code",
+        "",
+    ];
     for (n, (secs, reply)) in today.into_iter().enumerate() {
-        let is_wismo = if n < 26 { quick_wismo[n] } else { n >= 35 && [0, 3, 5, 8].contains(&(n - 35)) };
+        let is_wismo = if n < 26 {
+            quick_wismo[n]
+        } else {
+            n >= 35 && [0, 3, 5, 8].contains(&(n - 35))
+        };
         let n = n as i64;
         let t = if is_wismo && n == 2 {
             ticket(0, secs, "", UNTAGGED_WISMO[0], reply)
         } else if is_wismo {
-            ticket(0, secs, "order-status", subject_for("order-status", n), reply)
+            ticket(
+                0,
+                secs,
+                "order-status",
+                subject_for("order-status", n),
+                reply,
+            )
         } else {
             let tag = other_today[n as usize % other_today.len()];
             ticket(0, secs, tag, subject_for(tag, n), reply)
@@ -678,7 +859,13 @@ fn build_tickets() -> Vec<Ticket> {
     // Noise the metrics must ignore: spam and trashed tickets that look like
     // "where is my order?" tickets.
     for n in 0..5i64 {
-        let mut t = ticket(-5 + n, 12 * 3600 + n * 100, "order-status", "Where is my order?", Some(900));
+        let mut t = ticket(
+            -5 + n,
+            12 * 3600 + n * 100,
+            "order-status",
+            "Where is my order?",
+            Some(900),
+        );
         t.spam = n < 3;
         t.trashed = n >= 3;
         tickets.push(t);
@@ -691,7 +878,10 @@ fn build_tickets() -> Vec<Ticket> {
 fn reopen(tickets: &mut [Ticket]) {
     let closed = |t: &Ticket, tag: &str| (-5..-1).contains(&t.day) && !t.open && t.tag == tag;
     let take = |tickets: &mut [Ticket], tag: &str, minute: i64| -> usize {
-        let i = tickets.iter().position(|t| closed(t, tag)).expect("a ticket to reopen");
+        let i = tickets
+            .iter()
+            .position(|t| closed(t, tag))
+            .expect("a ticket to reopen");
         tickets[i].open = true;
         tickets[i].wrote_again = Some(minute * 60);
         i
@@ -712,7 +902,11 @@ fn reopen(tickets: &mut [Ticket]) {
     }
     // Under an hour: 14, of which 5 ask where an order is.
     for n in 0..14i64 {
-        take(tickets, if n < 5 { "order-status" } else { "sizing" }, 812 + n * 4);
+        take(
+            tickets,
+            if n < 5 { "order-status" } else { "sizing" },
+            812 + n * 4,
+        );
     }
     // Two more wrote back but are snoozed until tomorrow: not waiting.
     for minute in [700, 720] {
@@ -724,11 +918,17 @@ fn reopen(tickets: &mut [Ticket]) {
 /// Satisfaction surveys: 52 answered over days -7..-1 averaging 4.6, and 48
 /// the week before averaging 4.5. A survey is answered a day after its ticket.
 fn surveys(tickets: &mut [Ticket]) {
-    let give = |tickets: &mut [Ticket], days: std::ops::Range<i64>, tag: Option<&str>, score: Option<i64>| {
+    let give = |tickets: &mut [Ticket],
+                days: std::ops::Range<i64>,
+                tag: Option<&str>,
+                score: Option<i64>| {
         let i = tickets
             .iter()
             .position(|t| {
-                days.contains(&t.day) && !t.open && t.survey.is_none() && tag.is_none_or(|want| t.tag == want)
+                days.contains(&t.day)
+                    && !t.open
+                    && t.survey.is_none()
+                    && tag.is_none_or(|want| t.tag == want)
             })
             .expect("a ticket to survey");
         tickets[i].survey = Some(score);
@@ -743,13 +943,24 @@ fn surveys(tickets: &mut [Ticket]) {
         give(tickets, -8..-2, Some("sizing"), Some(4));
     }
     for n in 0..42 {
-        give(tickets, -8..-2, Some(["order-status", "returns", "product-question"][n % 3]), Some(5));
+        give(
+            tickets,
+            -8..-2,
+            Some(["order-status", "returns", "product-question"][n % 3]),
+            Some(5),
+        );
     }
     for _ in 0..6 {
         give(tickets, -8..-2, Some("refund"), None);
     }
     for n in 0..48 {
-        let score = if n < 30 { 5 } else if n < 42 { 4 } else { 3 };
+        let score = if n < 30 {
+            5
+        } else if n < 42 {
+            4
+        } else {
+            3
+        };
         give(tickets, -14..-9, None, Some(score));
     }
 }
@@ -799,7 +1010,9 @@ fn q_opt(text: Option<String>) -> String {
 }
 
 fn n_opt(number: Option<i64>) -> String {
-    number.map(|n| n.to_string()).unwrap_or_else(|| "NULL".into())
+    number
+        .map(|n| n.to_string())
+        .unwrap_or_else(|| "NULL".into())
 }
 
 fn dollars(cents: i64) -> String {
@@ -829,7 +1042,11 @@ fn script(tz: Tz) -> String {
     }
 
     for (i, title) in PRODUCTS.iter().enumerate() {
-        row!("INSERT INTO shopify_dim_products VALUES ({c}, {}, {});", 9000 + i, q(title));
+        row!(
+            "INSERT INTO shopify_dim_products VALUES ({c}, {}, {});",
+            9000 + i,
+            q(title)
+        );
     }
 
     // Number the orders so that the oldest late one is #10482.
@@ -873,7 +1090,10 @@ fn script(tz: Tz) -> String {
     }
 
     // Two voided orders, which no screen may count.
-    for (n, (day, secs, cents)) in [(-1i64, 12 * 3600i64, 6400i64), (0, 10 * 3600, 5800)].into_iter().enumerate() {
+    for (n, (day, secs, cents)) in [(-1i64, 12 * 3600i64, 6400i64), (0, 10 * 3600, 5800)]
+        .into_iter()
+        .enumerate()
+    {
         let order_id = 799_000 + n;
         row!(
             "INSERT INTO shopify_fact_orders VALUES ({c}, {order_id}, '#V{n}', NULL, {}, {}, 'voided', 0, 0, NULL);",
@@ -922,7 +1142,10 @@ fn script(tz: Tz) -> String {
             if !tags.contains(&t.tag) {
                 tags.push(t.tag);
             }
-            row!("INSERT INTO gorgias_bridge_ticket_tags VALUES ({c}, {ticket_id}, {});", q(t.tag));
+            row!(
+                "INSERT INTO gorgias_bridge_ticket_tags VALUES ({c}, {ticket_id}, {});",
+                q(t.tag)
+            );
         }
         // Messages: the customer's first, the agent's reply, and the
         // customer's next one if they wrote again.

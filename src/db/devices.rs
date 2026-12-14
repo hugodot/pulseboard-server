@@ -93,12 +93,25 @@ fn from_row(row: &sqlx::sqlite::SqliteRow) -> Device {
 
 /// `aa-bb-cc-dd-ee-ff` or `AABBCCDDEEFF` -> `AA:BB:CC:DD:EE:FF`.
 pub fn normalize_mac(mac: &str) -> Result<String> {
-    let hex: String = mac.chars().filter(|c| c.is_ascii_hexdigit()).collect::<String>().to_ascii_uppercase();
-    let junk = mac.chars().any(|c| !c.is_ascii_hexdigit() && c != ':' && c != '-' && !c.is_whitespace());
+    let hex: String = mac
+        .chars()
+        .filter(|c| c.is_ascii_hexdigit())
+        .collect::<String>()
+        .to_ascii_uppercase();
+    let junk = mac
+        .chars()
+        .any(|c| !c.is_ascii_hexdigit() && c != ':' && c != '-' && !c.is_whitespace());
     if hex.len() != 12 || junk {
-        return Err(invalid(format!("{mac} is not a device ID like AA:BB:CC:DD:EE:FF")));
+        return Err(invalid(format!(
+            "{mac} is not a device ID like AA:BB:CC:DD:EE:FF"
+        )));
     }
-    Ok(hex.as_bytes().chunks(2).map(|p| std::str::from_utf8(p).expect("ascii")).collect::<Vec<_>>().join(":"))
+    Ok(hex
+        .as_bytes()
+        .chunks(2)
+        .map(|p| std::str::from_utf8(p).expect("ascii"))
+        .collect::<Vec<_>>()
+        .join(":"))
 }
 
 pub async fn by_token_hash(pool: &SqlitePool, token_hash: &str) -> Result<Option<Device>> {
@@ -110,7 +123,10 @@ pub async fn by_token_hash(pool: &SqlitePool, token_hash: &str) -> Result<Option
 }
 
 pub async fn by_id(pool: &SqlitePool, id: i64) -> Result<Option<Device>> {
-    let row = sqlx::query("SELECT * FROM devices WHERE id = ?").bind(id).fetch_optional(pool).await?;
+    let row = sqlx::query("SELECT * FROM devices WHERE id = ?")
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
     Ok(row.as_ref().map(from_row))
 }
 
@@ -132,18 +148,26 @@ pub async fn find(pool: &SqlitePool, ident: &str) -> Result<Device> {
                 .await?
         }
     };
-    row.as_ref().map(from_row).ok_or_else(|| invalid(format!("no device matches {ident}")))
+    row.as_ref()
+        .map(from_row)
+        .ok_or_else(|| invalid(format!("no device matches {ident}")))
 }
 
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Device>> {
-    let rows = sqlx::query("SELECT * FROM devices ORDER BY shop_id IS NULL, shop_id, mac, id").fetch_all(pool).await?;
+    let rows = sqlx::query("SELECT * FROM devices ORDER BY shop_id IS NULL, shop_id, mac, id")
+        .fetch_all(pool)
+        .await?;
     Ok(rows.iter().map(from_row).collect())
 }
 
 /// Register a development unit. Returns the record and the token, which is
 /// shown exactly once: only its hash is kept. `shop_id` links it straight
 /// away (`PULSEBOARD_DEV_SHOP`).
-pub async fn register_dev(pool: &SqlitePool, mac: &str, shop_id: Option<i64>) -> Result<(Device, String)> {
+pub async fn register_dev(
+    pool: &SqlitePool,
+    mac: &str,
+    shop_id: Option<i64>,
+) -> Result<(Device, String)> {
     let mac = normalize_mac(mac)?;
     let plaintext = token::generate();
     let token_hash = token::hash(&plaintext);
@@ -163,7 +187,9 @@ pub async fn register_dev(pool: &SqlitePool, mac: &str, shop_id: Option<i64>) ->
     .bind(ts(Utc::now()))
     .execute(pool)
     .await?;
-    let device = by_token_hash(pool, &token_hash).await?.expect("just inserted");
+    let device = by_token_hash(pool, &token_hash)
+        .await?
+        .expect("just inserted");
     Ok((device, plaintext))
 }
 
@@ -177,7 +203,12 @@ pub enum Imported {
 }
 
 /// Add a factory unit from a `factory_records.csv` row. Safe to repeat.
-pub async fn import_factory(pool: &SqlitePool, mac: &str, token_hash: &str, shop_id: i64) -> Result<Imported> {
+pub async fn import_factory(
+    pool: &SqlitePool,
+    mac: &str,
+    token_hash: &str,
+    shop_id: i64,
+) -> Result<Imported> {
     let mac = normalize_mac(mac)?;
     if let Some(existing) = by_token_hash(pool, token_hash).await? {
         if existing.shop_id == Some(shop_id) && existing.factory {
@@ -217,7 +248,9 @@ pub async fn assign(pool: &SqlitePool, device_id: i64, shop_id: i64) -> Result<(
 /// Replace a broken unit: `new` takes over `old`'s shop and place in the
 /// screen list, and `old`'s token stops working.
 pub async fn swap(pool: &SqlitePool, old: &Device, new: &Device) -> Result<()> {
-    let shop_id = old.shop_id.ok_or_else(|| invalid("the old device is not linked to a shop"))?;
+    let shop_id = old
+        .shop_id
+        .ok_or_else(|| invalid("the old device is not linked to a shop"))?;
     let mut tx = pool.begin().await?;
     sqlx::query("UPDATE devices SET shop_id = ?, state = 'paired', pair_code = NULL, screen_pos = ?, greeted = 0 WHERE id = ?")
         .bind(shop_id)
@@ -225,19 +258,29 @@ pub async fn swap(pool: &SqlitePool, old: &Device, new: &Device) -> Result<()> {
         .bind(new.id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("UPDATE devices SET state = 'revoked' WHERE id = ?").bind(old.id).execute(&mut *tx).await?;
+    sqlx::query("UPDATE devices SET state = 'revoked' WHERE id = ?")
+        .bind(old.id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(())
 }
 
 pub async fn revoke(pool: &SqlitePool, device_id: i64) -> Result<()> {
-    sqlx::query("UPDATE devices SET state = 'revoked' WHERE id = ?").bind(device_id).execute(pool).await?;
+    sqlx::query("UPDATE devices SET state = 'revoked' WHERE id = ?")
+        .bind(device_id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
 /// Turn the firmware rollout on or off for one device.
 pub async fn set_rollout(pool: &SqlitePool, device_id: i64, on: bool) -> Result<()> {
-    sqlx::query("UPDATE devices SET ota_rollout = ? WHERE id = ?").bind(on as i64).bind(device_id).execute(pool).await?;
+    sqlx::query("UPDATE devices SET ota_rollout = ? WHERE id = ?")
+        .bind(on as i64)
+        .bind(device_id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -306,9 +349,15 @@ mod tests {
 
     #[test]
     fn mac_addresses_are_normalised() {
-        assert_eq!(normalize_mac("7c:4f:ad:b8:a3:80").unwrap(), "7C:4F:AD:B8:A3:80");
+        assert_eq!(
+            normalize_mac("7c:4f:ad:b8:a3:80").unwrap(),
+            "7C:4F:AD:B8:A3:80"
+        );
         assert_eq!(normalize_mac("7C4FADB8A380").unwrap(), "7C:4F:AD:B8:A3:80");
-        assert_eq!(normalize_mac("7c-4f-ad-b8-a3-80").unwrap(), "7C:4F:AD:B8:A3:80");
+        assert_eq!(
+            normalize_mac("7c-4f-ad-b8-a3-80").unwrap(),
+            "7C:4F:AD:B8:A3:80"
+        );
         assert!(normalize_mac("K7Q-2MX").is_err());
         assert!(normalize_mac("7c:4f:ad").is_err());
     }
@@ -316,9 +365,13 @@ mod tests {
     #[tokio::test]
     async fn register_assign_swap_revoke() {
         let pool = db::open(":memory:").await.unwrap();
-        let shop = shops::add(&pool, "a.myshopify.com", "A", "UTC", "USD").await.unwrap();
+        let shop = shops::add(&pool, "a.myshopify.com", "A", "UTC", "USD")
+            .await
+            .unwrap();
 
-        let (dev, token) = register_dev(&pool, "aa:bb:cc:dd:ee:01", None).await.unwrap();
+        let (dev, token) = register_dev(&pool, "aa:bb:cc:dd:ee:01", None)
+            .await
+            .unwrap();
         assert_eq!(dev.state, DeviceState::Unpaired);
         assert_eq!(token.len(), 64);
         assert_eq!(dev.token_hash, token::hash(&token));
@@ -328,26 +381,59 @@ mod tests {
 
         assign(&pool, dev.id, shop.id).await.unwrap();
         let dev = by_id(&pool, dev.id).await.unwrap().unwrap();
-        assert_eq!((dev.state, dev.shop_id, dev.pair_code.clone()), (DeviceState::Paired, Some(shop.id), None));
+        assert_eq!(
+            (dev.state, dev.shop_id, dev.pair_code.clone()),
+            (DeviceState::Paired, Some(shop.id), None)
+        );
 
-        let (spare, _) = register_dev(&pool, "aa:bb:cc:dd:ee:02", None).await.unwrap();
+        let (spare, _) = register_dev(&pool, "aa:bb:cc:dd:ee:02", None)
+            .await
+            .unwrap();
         swap(&pool, &dev, &spare).await.unwrap();
-        assert_eq!(by_id(&pool, dev.id).await.unwrap().unwrap().state, DeviceState::Revoked);
-        assert_eq!(by_id(&pool, spare.id).await.unwrap().unwrap().shop_id, Some(shop.id));
+        assert_eq!(
+            by_id(&pool, dev.id).await.unwrap().unwrap().state,
+            DeviceState::Revoked
+        );
+        assert_eq!(
+            by_id(&pool, spare.id).await.unwrap().unwrap().shop_id,
+            Some(shop.id)
+        );
 
         revoke(&pool, spare.id).await.unwrap();
-        assert_eq!(by_id(&pool, spare.id).await.unwrap().unwrap().state, DeviceState::Revoked);
+        assert_eq!(
+            by_id(&pool, spare.id).await.unwrap().unwrap().state,
+            DeviceState::Revoked
+        );
     }
 
     #[tokio::test]
     async fn factory_import_is_idempotent() {
         let pool = db::open(":memory:").await.unwrap();
-        let a = shops::add(&pool, "a.myshopify.com", "A", "UTC", "USD").await.unwrap();
-        let b = shops::add(&pool, "b.myshopify.com", "B", "UTC", "USD").await.unwrap();
+        let a = shops::add(&pool, "a.myshopify.com", "A", "UTC", "USD")
+            .await
+            .unwrap();
+        let b = shops::add(&pool, "b.myshopify.com", "B", "UTC", "USD")
+            .await
+            .unwrap();
         let hash = token::hash("factory-token");
-        assert_eq!(import_factory(&pool, "AA:BB:CC:DD:EE:03", &hash, a.id).await.unwrap(), Imported::Added);
-        assert_eq!(import_factory(&pool, "AA:BB:CC:DD:EE:03", &hash, a.id).await.unwrap(), Imported::Unchanged);
-        assert_eq!(import_factory(&pool, "AA:BB:CC:DD:EE:03", &hash, b.id).await.unwrap(), Imported::Updated);
+        assert_eq!(
+            import_factory(&pool, "AA:BB:CC:DD:EE:03", &hash, a.id)
+                .await
+                .unwrap(),
+            Imported::Added
+        );
+        assert_eq!(
+            import_factory(&pool, "AA:BB:CC:DD:EE:03", &hash, a.id)
+                .await
+                .unwrap(),
+            Imported::Unchanged
+        );
+        assert_eq!(
+            import_factory(&pool, "AA:BB:CC:DD:EE:03", &hash, b.id)
+                .await
+                .unwrap(),
+            Imported::Updated
+        );
         let dev = by_token_hash(&pool, &hash).await.unwrap().unwrap();
         assert!(dev.factory);
         assert_eq!(dev.shop_id, Some(b.id));
@@ -357,7 +443,9 @@ mod tests {
     #[tokio::test]
     async fn check_ins_update_the_device_and_keep_history() {
         let pool = db::open(":memory:").await.unwrap();
-        let (dev, _) = register_dev(&pool, "aa:bb:cc:dd:ee:04", None).await.unwrap();
+        let (dev, _) = register_dev(&pool, "aa:bb:cc:dd:ee:04", None)
+            .await
+            .unwrap();
         let telemetry = Telemetry {
             firmware: Some("0.2.0".into()),
             battery_mv: Some(3984),
@@ -367,11 +455,18 @@ mod tests {
             wake_reason: Some("timer".into()),
         };
         let at = db::parse_ts("2026-12-09T19:30:00Z").unwrap();
-        check_in(&pool, dev.id, &telemetry, "late_orders", 2, true, at).await.unwrap();
-        check_in(&pool, dev.id, &telemetry, "late_orders", 2, true, at).await.unwrap();
+        check_in(&pool, dev.id, &telemetry, "late_orders", 2, true, at)
+            .await
+            .unwrap();
+        check_in(&pool, dev.id, &telemetry, "late_orders", 2, true, at)
+            .await
+            .unwrap();
         let dev = by_id(&pool, dev.id).await.unwrap().unwrap();
         assert_eq!(dev.last, telemetry);
-        assert_eq!((dev.screen_pos, dev.greeted, dev.last_seen_at), (2, true, Some(at)));
+        assert_eq!(
+            (dev.screen_pos, dev.greeted, dev.last_seen_at),
+            (2, true, Some(at))
+        );
         assert_eq!(check_in_count(&pool, dev.id).await.unwrap(), 2);
     }
 }

@@ -4,8 +4,8 @@ use chrono::{DateTime, Utc};
 
 use super::orders::DailyOrders;
 use super::{
-    BestSellers, Customers, LateOrders, Refunds, Response, SalesToday, Satisfaction, ScreenData, ThisWeek,
-    TimeFrame, Topics, WhereIsIt,
+    BestSellers, Customers, LateOrders, Refunds, Response, SalesToday, Satisfaction, ScreenData,
+    ThisWeek, TimeFrame, Topics, WhereIsIt,
 };
 use crate::data::warehouse::Warehouse;
 use crate::db::shops::Shop;
@@ -37,7 +37,7 @@ pub async fn warehouse_screens(
     let late = LateOrders::compute(w, shop, settings, &f).await?;
     let where_is_it = WhereIsIt::compute(w, shop, settings, &f, late.late).await?;
     let customers = Customers::compute(w, shop, &f).await?;
-    let new_customers = customers.new();
+    let new_customers = customers.new_orders();
 
     let screens = vec![
         ScreenData::SalesToday(SalesToday::compute(w, shop, &f).await?),
@@ -51,7 +51,12 @@ pub async fn warehouse_screens(
         ScreenData::Satisfaction(Satisfaction::compute(w, shop, &f).await?),
         ScreenData::Topics(Topics::compute(w, shop, &f).await?),
     ];
-    Ok(Computed { frame: f, screens, daily, new_customers })
+    Ok(Computed {
+        frame: f,
+        screens,
+        daily,
+        new_customers,
+    })
 }
 
 #[cfg(test)]
@@ -73,7 +78,12 @@ mod tests {
         let c = computed(&example_shop(), &Settings::default()).await;
         assert_eq!(c.screens.len(), 10);
         for screen in &c.screens {
-            assert_eq!(screen, &ScreenData::example(screen.kind()), "{:?}", screen.kind());
+            assert_eq!(
+                screen,
+                &ScreenData::example(screen.kind()),
+                "{:?}",
+                screen.kind()
+            );
         }
     }
 
@@ -83,7 +93,10 @@ mod tests {
         for screen in &c.screens {
             match screen {
                 ScreenData::SalesToday(m) => {
-                    assert_eq!((m.sales_cents, m.last_week_to_now_cents), (388_000, 348_000));
+                    assert_eq!(
+                        (m.sales_cents, m.last_week_to_now_cents),
+                        (388_000, 348_000)
+                    );
                 }
                 ScreenData::LateOrders(m) => assert_eq!((m.late, m.waiting_to_ship), (12, 186)),
                 ScreenData::WhereIsIt(m) => assert_eq!((m.today, m.late_to_ship), (14, 12)),
@@ -94,12 +107,21 @@ mod tests {
 
     #[tokio::test]
     async fn every_time_zone_sees_the_same_numbers() {
-        for tz in [chrono_tz::Australia::Sydney, chrono_tz::Europe::London, chrono_tz::Pacific::Honolulu] {
+        for tz in [
+            chrono_tz::Australia::Sydney,
+            chrono_tz::Europe::London,
+            chrono_tz::Pacific::Honolulu,
+        ] {
             let mut shop = example_shop();
             shop.timezone = tz;
             let c = computed(&shop, &Settings::default()).await;
             for screen in &c.screens {
-                assert_eq!(screen, &ScreenData::example(screen.kind()), "{:?} in {tz}", screen.kind());
+                assert_eq!(
+                    screen,
+                    &ScreenData::example(screen.kind()),
+                    "{:?} in {tz}",
+                    screen.kind()
+                );
             }
             assert_eq!(c.frame.updated_label(), "14:30");
         }
@@ -111,28 +133,43 @@ mod tests {
         let c = computed(&shop, &Settings::default()).await;
         let spend: Vec<Option<i64>> = seed::AD_SPEND.iter().map(|d| Some(d * 100)).collect();
         let spend: [Option<i64>; 14] = spend.try_into().unwrap();
-        let ad = AdReturn::compute(&shop, &c.frame, &c.daily, &spend, 4.0, c.new_customers).unwrap();
-        assert_eq!(ScreenData::AdReturn(ad), ScreenData::example(ScreenKind::AdReturn));
-        assert!(AdReturn::compute(&shop, &c.frame, &c.daily, &[None; 14], 4.0, c.new_customers).is_none());
+        let ad =
+            AdReturn::compute(&shop, &c.frame, &c.daily, &spend, 4.0, c.new_customers).unwrap();
+        assert_eq!(
+            ScreenData::AdReturn(ad),
+            ScreenData::example(ScreenKind::AdReturn)
+        );
+        assert!(
+            AdReturn::compute(&shop, &c.frame, &c.daily, &[None; 14], 4.0, c.new_customers)
+                .is_none()
+        );
     }
 
     #[tokio::test]
     async fn settings_change_the_numbers() {
         let shop = example_shop();
         // A 3-day handling time: only the 5 oldest orders are late.
-        let mut settings = Settings::default();
-        settings.handling_days = 3;
+        let settings = Settings {
+            handling_days: 3,
+            ..Settings::default()
+        };
         let c = computed(&shop, &settings).await;
-        let ScreenData::LateOrders(late) = &c.screens[1] else { panic!("late orders") };
+        let ScreenData::LateOrders(late) = &c.screens[1] else {
+            panic!("late orders")
+        };
         assert_eq!((late.late, late.handling_days), (5, 3));
         assert_eq!(late.band_labels()[0], "3 to 4 days");
         assert_eq!(late.waiting_to_ship, 186);
 
         // A shop whose WISMO tickets carry another tag: only subjects match.
-        let mut settings = Settings::default();
-        settings.wismo_tags = vec!["parcel-chase".into()];
+        let settings = Settings {
+            wismo_tags: vec!["parcel-chase".into()],
+            ..Settings::default()
+        };
         let c = computed(&shop, &settings).await;
-        let ScreenData::WhereIsIt(wismo) = &c.screens[2] else { panic!("where is it") };
+        let ScreenData::WhereIsIt(wismo) = &c.screens[2] else {
+            panic!("where is it")
+        };
         assert!(wismo.today < 14 && wismo.today > 0, "{}", wismo.today);
     }
 }

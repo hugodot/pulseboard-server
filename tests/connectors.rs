@@ -32,7 +32,10 @@ async fn serve(router: Router) -> String {
 }
 
 fn app() -> OAuthApp {
-    OAuthApp { client_id: "app-id".into(), client_secret: "app-secret".into() }
+    OAuthApp {
+        client_id: "app-id".into(),
+        client_secret: "app-secret".into(),
+    }
 }
 
 fn day(d: u32) -> NaiveDate {
@@ -40,7 +43,11 @@ fn day(d: u32) -> NaiveDate {
 }
 
 fn bearer(headers: &HeaderMap) -> String {
-    headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or_default().to_string()
+    headers
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_string()
 }
 
 // ---- Meta -------------------------------------------------------------------
@@ -97,37 +104,100 @@ async fn meta_mock(seen: Seen) -> String {
 async fn meta_connects_and_reads_daily_spend() {
     let seen: Seen = Default::default();
     let base = meta_mock(seen.clone()).await;
-    let meta = Meta::with_urls(reqwest::Client::new(), base.clone(), format!("{base}/dialog/oauth"));
+    let meta = Meta::with_urls(
+        reqwest::Client::new(),
+        base.clone(),
+        format!("{base}/dialog/oauth"),
+    );
 
-    let url = meta.authorize_url(&app(), "https://pulseboard.test/oauth/meta/callback", "state-1");
-    assert!(url.contains("client_id=app-id") && url.contains("scope=ads_read") && url.contains("state=state-1"), "{url}");
+    let url = meta.authorize_url(
+        &app(),
+        "https://pulseboard.test/oauth/meta/callback",
+        "state-1",
+    );
+    assert!(
+        url.contains("client_id=app-id")
+            && url.contains("scope=ads_read")
+            && url.contains("state=state-1"),
+        "{url}"
+    );
     assert!(!url.contains("app-secret"));
 
-    let token = meta.exchange_code(&app(), "https://pulseboard.test/oauth/meta/callback", "the-code").await.unwrap();
+    let token = meta
+        .exchange_code(
+            &app(),
+            "https://pulseboard.test/oauth/meta/callback",
+            "the-code",
+        )
+        .await
+        .unwrap();
     assert_eq!(token, "long-token");
 
     let accounts = meta.ad_accounts(&token).await.unwrap();
     assert_eq!(accounts.len(), 2);
-    assert_eq!(accounts[0], AdAccount { id: "111".into(), name: "Tidebreak US".into(), currency: "USD".into(), timezone: "America/New_York".into() });
+    assert_eq!(
+        accounts[0],
+        AdAccount {
+            id: "111".into(),
+            name: "Tidebreak US".into(),
+            currency: "USD".into(),
+            timezone: "America/New_York".into()
+        }
+    );
 
     // Only the account in the shop's currency is read.
     let detail = json!({ "accounts": accounts });
-    let spend = meta.daily_spend(&example_shop(), &token, &detail, day(7), day(8)).await.unwrap();
-    assert_eq!(spend, vec![DaySpend { day: day(7), cents: 159_000 }, DaySpend { day: day(8), cents: 153_050 }]);
+    let spend = meta
+        .daily_spend(&example_shop(), &token, &detail, day(7), day(8))
+        .await
+        .unwrap();
+    assert_eq!(
+        spend,
+        vec![
+            DaySpend {
+                day: day(7),
+                cents: 159_000
+            },
+            DaySpend {
+                day: day(8),
+                cents: 153_050
+            }
+        ]
+    );
     let seen = seen.lock().unwrap();
     assert_eq!(seen.len(), 1);
-    assert!(seen[0].starts_with("act_111 ") && seen[0].contains("2026-12-07") && seen[0].contains("2026-12-08"), "{seen:?}");
+    assert!(
+        seen[0].starts_with("act_111 ")
+            && seen[0].contains("2026-12-07")
+            && seen[0].contains("2026-12-08"),
+        "{seen:?}"
+    );
 }
 
 #[tokio::test]
 async fn meta_errors_name_the_problem_and_never_the_token() {
     let base = meta_mock(Default::default()).await;
-    let meta = Meta::with_urls(reqwest::Client::new(), base.clone(), format!("{base}/dialog/oauth"));
+    let meta = Meta::with_urls(
+        reqwest::Client::new(),
+        base.clone(),
+        format!("{base}/dialog/oauth"),
+    );
     // An error body must never be read as "no spend".
-    let error = meta.account_spend("long-token", "999", day(7), day(8)).await.unwrap_err().to_string();
+    let error = meta
+        .account_spend("long-token", "999", day(7), day(8))
+        .await
+        .unwrap_err()
+        .to_string();
     assert!(error.contains("Unsupported get request"), "{error}");
-    let error = meta.exchange_code(&app(), "https://x", "wrong-code").await.unwrap_err().to_string();
-    assert!(!error.contains("app-secret") && !error.contains("long-token"), "{error}");
+    let error = meta
+        .exchange_code(&app(), "https://x", "wrong-code")
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        !error.contains("app-secret") && !error.contains("long-token"),
+        "{error}"
+    );
 }
 
 // ---- Google Ads -------------------------------------------------------------
@@ -180,12 +250,34 @@ async fn google_mock(seen: Seen) -> String {
 async fn google_ads_connects_and_reads_daily_spend() {
     let seen: Seen = Default::default();
     let base = google_mock(seen.clone()).await;
-    let google = GoogleAds::with_urls(reqwest::Client::new(), Some(app()), base.clone(), format!("{base}/auth"), format!("{base}/token"));
+    let google = GoogleAds::with_urls(
+        reqwest::Client::new(),
+        Some(app()),
+        base.clone(),
+        format!("{base}/auth"),
+        format!("{base}/token"),
+    );
 
-    let url = google.authorize_url("https://pulseboard.test/oauth/google_ads/callback", "state-2").unwrap();
-    assert!(url.contains("access_type=offline") && url.contains("adwords") && url.contains("state=state-2"), "{url}");
+    let url = google
+        .authorize_url(
+            "https://pulseboard.test/oauth/google_ads/callback",
+            "state-2",
+        )
+        .unwrap();
+    assert!(
+        url.contains("access_type=offline")
+            && url.contains("adwords")
+            && url.contains("state=state-2"),
+        "{url}"
+    );
 
-    let refresh = google.exchange_code("https://pulseboard.test/oauth/google_ads/callback", "the-code").await.unwrap();
+    let refresh = google
+        .exchange_code(
+            "https://pulseboard.test/oauth/google_ads/callback",
+            "the-code",
+        )
+        .await
+        .unwrap();
     assert_eq!(refresh, "refresh-1");
     let access = google.access_token(&refresh).await.unwrap();
     assert_eq!(access, "access-2");
@@ -193,22 +285,53 @@ async fn google_ads_connects_and_reads_daily_spend() {
     // The manager account is left out: it has no spend of its own.
     let accounts = google.ad_accounts(&access).await.unwrap();
     assert_eq!(accounts.len(), 1);
-    assert_eq!((accounts[0].id.as_str(), accounts[0].name.as_str()), ("1234567890", "Tidebreak"));
+    assert_eq!(
+        (accounts[0].id.as_str(), accounts[0].name.as_str()),
+        ("1234567890", "Tidebreak")
+    );
 
     let detail = json!({ "accounts": accounts });
-    let spend = google.daily_spend(&example_shop(), &refresh, &detail, day(7), day(8)).await.unwrap();
-    assert_eq!(spend, vec![DaySpend { day: day(7), cents: 106_000 }, DaySpend { day: day(8), cents: 102_050 }]);
-    let seen = seen.lock().unwrap();
-    assert!(seen.last().unwrap().contains("BETWEEN '2026-12-07' AND '2026-12-08'"), "{seen:?}");
+    let spend = google
+        .daily_spend(&example_shop(), &refresh, &detail, day(7), day(8))
+        .await
+        .unwrap();
+    assert_eq!(
+        spend,
+        vec![
+            DaySpend {
+                day: day(7),
+                cents: 106_000
+            },
+            DaySpend {
+                day: day(8),
+                cents: 102_050
+            }
+        ]
+    );
+    let last_query = seen.lock().unwrap().last().cloned().unwrap();
+    assert!(
+        last_query.contains("BETWEEN '2026-12-07' AND '2026-12-08'"),
+        "{last_query}"
+    );
 
-    let error = google.exchange_code("https://x", "wrong").await.unwrap_err().to_string();
-    assert!(error.contains("Bad Request") && !error.contains("app-secret"), "{error}");
+    let error = google
+        .exchange_code("https://x", "wrong")
+        .await
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("Bad Request") && !error.contains("app-secret"),
+        "{error}"
+    );
 }
 
 #[tokio::test]
 async fn google_ads_without_an_oauth_app_says_what_is_missing() {
     let google = GoogleAds::new(reqwest::Client::new(), None);
-    let error = google.authorize_url("https://x", "s").unwrap_err().to_string();
+    let error = google
+        .authorize_url("https://x", "s")
+        .unwrap_err()
+        .to_string();
     assert!(error.contains("GOOGLE_ADS_CLIENT_ID"), "{error}");
 }
 
@@ -267,28 +390,62 @@ async fn shopify_connects_renews_and_reads_conversion() {
     let shop = example_shop();
     let now = Utc.with_ymd_and_hms(2026, 12, 9, 19, 30, 0).unwrap();
 
-    let tokens = shopify.exchange_code(&shop.domain, "the-code", now).await.unwrap();
+    let tokens = shopify
+        .exchange_code(&shop.domain, "the-code", now)
+        .await
+        .unwrap();
     assert_eq!(tokens.access_token, "shpat-1");
     assert_eq!(tokens.expires_at, Some(now + chrono::Duration::hours(1)));
 
     // Still good for an hour: nothing to renew. Nearly expired: renewed.
-    assert_eq!(shopify.renew_if_needed(&shop.domain, &tokens, now).await.unwrap(), None);
+    assert_eq!(
+        shopify
+            .renew_if_needed(&shop.domain, &tokens, now)
+            .await
+            .unwrap(),
+        None
+    );
     let later = now + chrono::Duration::minutes(58);
-    let renewed = shopify.renew_if_needed(&shop.domain, &tokens, later).await.unwrap().unwrap();
-    assert_eq!(renewed, Tokens { access_token: "shpat-2".into(), refresh_token: Some("shprt-2".into()), expires_at: Some(later + chrono::Duration::hours(1)) });
+    let renewed = shopify
+        .renew_if_needed(&shop.domain, &tokens, later)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        renewed,
+        Tokens {
+            access_token: "shpat-2".into(),
+            refresh_token: Some("shprt-2".into()),
+            expires_at: Some(later + chrono::Duration::hours(1))
+        }
+    );
 
     // 14:30 on Wednesday 9 December in New York.
     let frame = TimeFrame::new(shop.timezone, now);
-    let m = shopify.conversion(&shop, &tokens.access_token, &frame).await.unwrap();
+    let m = shopify
+        .conversion(&shop, &tokens.access_token, &frame)
+        .await
+        .unwrap();
     assert_eq!((m.sessions, m.converted, m.added_to_cart), (1960, 49, 172));
-    assert_eq!((m.last_week_sessions, m.last_week_converted, m.weekday), (1900, 44, 2));
+    assert_eq!(
+        (m.last_week_sessions, m.last_week_converted, m.weekday),
+        (1900, 44, 2)
+    );
     assert_eq!(m.channels[0], ("Direct".to_string(), 610));
     assert_eq!(m.channels.len(), 5);
 
     // The queries use the shop's own clock, not UTC.
     let seen = seen.lock().unwrap();
-    assert!(seen[0].contains("SINCE 2026-12-09T00:00:00 UNTIL 2026-12-09T14:30:00"), "{}", seen[0]);
-    assert!(seen[1].contains("SINCE 2026-12-02T00:00:00 UNTIL 2026-12-02T14:30:00"), "{}", seen[1]);
+    assert!(
+        seen[0].contains("SINCE 2026-12-09T00:00:00 UNTIL 2026-12-09T14:30:00"),
+        "{}",
+        seen[0]
+    );
+    assert!(
+        seen[1].contains("SINCE 2026-12-02T00:00:00 UNTIL 2026-12-02T14:30:00"),
+        "{}",
+        seen[1]
+    );
 }
 
 #[tokio::test]
@@ -296,11 +453,19 @@ async fn shopify_reports_a_query_it_cannot_read() {
     let base = shopify_mock(Default::default()).await;
     let shopify = Shopify::with_base(reqwest::Client::new(), Some(app()), base);
     let error = shopify
-        .shopifyql("tidebreak-outfitters.myshopify.com", "shpat-1", "FROM sales SHOW total_sale ")
+        .shopifyql(
+            "tidebreak-outfitters.myshopify.com",
+            "shpat-1",
+            "FROM sales SHOW total_sale ",
+        )
         .await
         .unwrap_err()
         .to_string();
     assert!(error.contains("Column Not Found"), "{error}");
-    let error = shopify.shopifyql("not-a-shop.example.com", "shpat-1", "FROM sales SHOW x").await.unwrap_err().to_string();
+    let error = shopify
+        .shopifyql("not-a-shop.example.com", "shpat-1", "FROM sales SHOW x")
+        .await
+        .unwrap_err()
+        .to_string();
     assert!(error.contains("myshopify.com"), "{error}");
 }

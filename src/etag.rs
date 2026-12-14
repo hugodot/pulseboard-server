@@ -10,13 +10,7 @@ use sha2::{Digest, Sha256};
 /// Quoted ETag for a screen, e.g. `"d054b2e7"` (first 8 hex of SHA-256).
 pub fn of(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
-    let mut hex = String::with_capacity(8);
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    for &b in &digest[..4] {
-        hex.push(HEX[(b >> 4) as usize] as char);
-        hex.push(HEX[(b & 0x0f) as usize] as char);
-    }
-    format!("\"{hex}\"")
+    format!("\"{}\"", crate::crypto::to_hex(&digest[..4]))
 }
 
 /// Does the client's `If-None-Match` header match this ETag? Tolerates a weak
@@ -41,7 +35,7 @@ mod tests {
         let a = of(b"hello");
         let b = of(b"hello");
         assert_eq!(a, b);
-        assert!(a.starts_with('"') && a.ends_with('"'));
+        assert_eq!(a, "\"2cf24dba\"");
         assert_ne!(of(b"hello"), of(b"world"));
     }
 

@@ -95,7 +95,10 @@ impl Canvas {
     /// The border of `r`, `thickness` pixels wide, drawn inside it.
     pub fn outline(&mut self, r: Rect, thickness: i32, color: u8) {
         self.fill(Rect::new(r.x, r.y, r.w, thickness), color);
-        self.fill(Rect::new(r.x, r.bottom() - thickness, r.w, thickness), color);
+        self.fill(
+            Rect::new(r.x, r.bottom() - thickness, r.w, thickness),
+            color,
+        );
         self.fill(Rect::new(r.x, r.y, thickness, r.h), color);
         self.fill(Rect::new(r.right() - thickness, r.y, thickness, r.h), color);
     }
@@ -139,7 +142,14 @@ impl Canvas {
     }
 
     /// Bresenham, visiting every pixel from the start to the end.
-    fn walk_line(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, mut visit: impl FnMut(&mut Self, i32, i32)) {
+    fn walk_line(
+        &mut self,
+        x0: i32,
+        y0: i32,
+        x1: i32,
+        y1: i32,
+        mut visit: impl FnMut(&mut Self, i32, i32),
+    ) {
         let dx = (x1 - x0).abs();
         let dy = -(y1 - y0).abs();
         let sx = if x0 < x1 { 1 } else { -1 };
@@ -295,7 +305,9 @@ mod tests {
         let mut c = Canvas::new();
         let ink = c.text(14, 10, Font::sans_bold(27), "SALES TODAY", BLACK);
         assert_eq!(ink, Rect::new(15, 16, 192, 19));
-        assert_eq!(c.get(15, 16), WHITE.min(c.get(15, 16))); // inside the ink box
+        // The S starts a few pixels in; its top stroke is ink.
+        assert_eq!(c.get(24, 16), BLACK);
+        assert_eq!(c.get(13, 16), WHITE);
         assert!(c.layout_problems().is_empty());
     }
 

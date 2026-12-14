@@ -17,8 +17,13 @@ pub struct DailyOrders {
 impl DailyOrders {
     pub async fn load(w: &dyn Warehouse, shop: &Shop, f: &TimeFrame) -> Result<Self> {
         let params: [Param; 2] = [f.prev_week_start().into(), f.today_start().into()];
-        let rows = w.query(shop, include_str!("sql/orders_in_range.sql"), &params).await?;
-        let mut out = DailyOrders { orders: [0; 14], sales_cents: [0; 14] };
+        let rows = w
+            .query(shop, include_str!("sql/orders_in_range.sql"), &params)
+            .await?;
+        let mut out = DailyOrders {
+            orders: [0; 14],
+            sales_cents: [0; 14],
+        };
         for row in &rows {
             let day = f.day_offset(row.time("processed_at")?) + 14;
             if (0..14).contains(&day) {

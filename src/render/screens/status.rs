@@ -60,11 +60,22 @@ pub fn pairing(code: &str, device_id: &str) -> Canvas {
     centred(&mut c, 28, Font::sans_bold(27), "Not linked to a shop");
     c.fill(Rect::new(LEFT, 72, 373, 3), BLACK);
     centred(&mut c, 92, BODY, "On the server, run:");
-    centred(&mut c, 118, Font::mono_bold(12), "pulseboardserver device assign");
+    centred(
+        &mut c,
+        118,
+        Font::mono_bold(12),
+        "pulseboardserver device assign",
+    );
     centred(&mut c, 134, Font::mono_bold(12), &format!("{code} <shop>"));
     centred(&mut c, 164, Font::sans_bold(50), code);
     c.fill(Rect::new(LEFT, 267, 373, 2), BLACK);
-    c.text(LEFT, 278, frame::FOOTER, &format!("DEVICE {device_id}"), BLACK);
+    c.text(
+        LEFT,
+        278,
+        frame::FOOTER,
+        &format!("DEVICE {device_id}"),
+        BLACK,
+    );
     c
 }
 
@@ -74,7 +85,10 @@ mod tests {
 
     #[test]
     fn status_screens_have_clean_layouts() {
-        let f = Frame { store: Some("Tidebreak Outfitters".into()), updated: "14:30".into() };
+        let f = Frame {
+            store: Some("Tidebreak Outfitters".into()),
+            updated: "14:30".into(),
+        };
         for canvas in [
             hello("Tidebreak Outfitters", &f),
             hello("A Store With A Really Quite Unreasonably Long Name Ltd", &f),

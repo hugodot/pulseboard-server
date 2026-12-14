@@ -1,0 +1,1028 @@
+//! A fake device (and a fake shop owner, and us) against a real server on
+//! 127.0.0.1, over HTTP, start to finish.
+
+use std::sync::Arc;
+
+use chrono::{DateTime, Duration, Utc};
+use pulseboardserver::clock::FixedClock;
+use pulseboardserver::config::Config;
+use pulseboardserver::data::fixture::{FixtureWarehouse, seed};
+use pulseboardserver::data::warehouse::{BoxFuture, Param, Row, Warehouse};
+use pulseboardserver::db::shops::Shop;
+use pulseboardserver::db::{self, devices, shops, store};
+use pulseboardserver::error::Result;
+use pulseboardserver::metrics::{ScreenData, ScreenKind};
+use pulseboardserver::render::frame::Frame;
+use pulseboardserver::render::screens::status;
+use pulseboardserver::settings::Settings;
+use pulseboardserver::state::AppState;
+use pulseboardserver::{cli, http, refresher, show};
+
+const SHOP: &str = "tidebreak-outfitters.myshopify.com";
+const MAC: &str = "AA:BB:CC:DD:EE:01";
+const TOKEN: &str = "Zq3-factory-token-for-tests-only-0123456789abcdef";
+
+fn at(text: &str) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(text)
+        .unwrap()
+        .with_timezone(&Utc)
+}
+
+/// The example data, presented as if it were a shop's real warehouse: the
+/// footer names the store, and stale data is noticed.
+struct RealWarehouse {
+    inner: FixtureWarehouse,
+}
+
+impl Warehouse for RealWarehouse {
+    fn query<'a>(
+        &'a self,
+        shop: &'a Shop,
+        sql: &'a str,
+        params: &'a [Param],
+    ) -> BoxFuture<'a, Result<Vec<Row>>> {
+        self.inner.query(shop, sql, params)
+    }
+    fn last_build_time<'a>(&'a self, shop: &'a Shop) -> BoxFuture<'a, Result<DateTime<Utc>>> {
+        self.inner.last_build_time(shop)
+    }
+}
+
+struct Server {
+    state: AppState,
+    clock: FixedClock,
+    base: String,
+    http: reqwest::Client,
+}
+
+impl Server {
+    /// A server whose clock reads 14:30 on the example day in New York,
+    /// with one shop.
+    async fn start(config: Config, example: bool) -> Server {
+        let clock = FixedClock::new(seed::now(chrono_tz::America::New_York));
+        let warehouse: Arc<dyn Warehouse> = if example {
+            Arc::new(FixtureWarehouse::new())
+        } else {
+            Arc::new(RealWarehouse {
+                inner: FixtureWarehouse::new(),
+            })
+        };
+        let pool = db::open(":memory:").await.unwrap();
+        let state = AppState::assemble(config, pool, warehouse, Arc::new(clock.clone())).unwrap();
+        shops::add(
+            &state.db,
+            SHOP,
+            "Tidebreak Outfitters",
+            "America/New_York",
+            "USD",
+        )
+        .await
+        .unwrap();
+        refresher::refresh_all(&state).await.unwrap();
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let router = http::router(state.clone());
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let http = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+        Server {
+            state,
+            clock,
+            base,
+            http,
+        }
+    }
+
+    async fn shop(&self) -> Shop {
+        shops::require(&self.state.db, SHOP).await.unwrap()
+    }
+
+    /// Import one factory unit for the shop, the way we would before boxing.
+    async fn import_factory_unit(&self) {
+        let csv = format!(
+            "provisioned_at,mac,device_token,server,shop,firmware,firmware_sha256,wifi_ssid\n\
+             2026-12-09T04:00:00+00:00,{MAC},{TOKEN},https://pulseboard.test,{SHOP},pulseboard-0.2.0-full.bin,1823,\n"
+        );
+        let out = cli::import_factory(&self.state, &csv).await.unwrap();
+        assert!(out.starts_with("1 added"), "{out}");
+        assert!(!out.contains(TOKEN), "the token must never be printed");
+    }
+
+    /// One wake-up of the device.
+    async fn wake(
+        &self,
+        token: &str,
+        reason: &str,
+        etag: Option<&str>,
+        firmware: &str,
+    ) -> reqwest::Response {
+        let mut request = self
+            .http
+            .get(format!("{}/devices/screen", self.base))
+            .header("Authorization", format!("Bearer {token}"))
+            .header("Accept", "application/octet-stream")
+            .header("User-Agent", "Pulseboard-NOTE4")
+            .header("X-Device-Mac", MAC)
+            .header("X-Firmware-Version", firmware)
+            .header("X-Wake-Reason", reason)
+            .header("X-Battery-Mv", "3984")
+            .header("X-Battery-Percent", "78")
+            .header("X-Charging", "0")
+            .header("X-Wifi-Rssi", "-61");
+        if let Some(etag) = etag {
+            request = request.header("If-None-Match", etag);
+        }
+        request.send().await.unwrap()
+    }
+
+    /// What the server should draw for a screen of the shop right now.
+    async fn expected(&self, kind: ScreenKind) -> Vec<u8> {
+        let shop = self.shop().await;
+        let settings = shops::settings(&self.state.db, shop.id).await.unwrap();
+        let snapshot = store::snapshot(&self.state.db, shop.id, kind)
+            .await
+            .unwrap()
+            .unwrap();
+        show::draw(
+            &self.state,
+            &shop,
+            &settings,
+            &snapshot,
+            self.state.clock.now(),
+        )
+        .1
+        .into_screen()
+        .to_vec()
+    }
+}
+
+fn header<'a>(response: &'a reqwest::Response, name: &str) -> &'a str {
+    response
+        .headers()
+        .get(name)
+        .map(|v| v.to_str().unwrap())
+        .unwrap_or_default()
+}
+
+fn firmware_dir(test: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("pulseboard-e2e-{test}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("pulseboard-0.3.0.bin"), b"firmware image").unwrap();
+    dir
+}
+
+#[tokio::test]
+async fn a_factory_unit_from_first_wake_to_revoked() {
+    let mut config = Config::for_tests();
+    config.firmware_dir = firmware_dir("factory");
+    let server = Server::start(config, false).await;
+    server.import_factory_unit().await;
+    let shop = server.shop().await;
+
+    // First wake after provisioning: "Hello, <store>", for one minute.
+    let r = server.wake(TOKEN, "boot", None, "0.2.0").await;
+    assert_eq!(r.status(), 200);
+    assert_eq!(header(&r, "x-refresh-seconds"), "60");
+    let hello = r.bytes().await.unwrap();
+    let frame = Frame {
+        store: Some(shop.name.clone()),
+        updated: "14:30".into(),
+    };
+    assert_eq!(
+        hello.to_vec(),
+        status::hello("Tidebreak Outfitters", &frame)
+            .into_screen()
+            .to_vec()
+    );
+
+    // A timer wake: exactly 15,000 bytes, with a length and an ETag. A new
+    // shop's first screen is Late orders.
+    let r = server.wake(TOKEN, "timer", None, "0.2.0").await;
+    assert_eq!(r.status(), 200);
+    assert_eq!(header(&r, "content-length"), "15000");
+    assert_eq!(header(&r, "content-type"), "application/octet-stream");
+    assert_eq!(header(&r, "x-refresh-seconds"), "600");
+    assert_eq!(
+        header(&r, "x-firmware-url"),
+        "",
+        "no rollout, no firmware address"
+    );
+    let etag = header(&r, "etag").to_string();
+    assert!(etag.starts_with('"') && etag.len() < 64, "{etag}");
+    let late_orders = r.bytes().await.unwrap();
+    assert_eq!(late_orders.len(), 15_000);
+    assert_eq!(
+        late_orders.to_vec(),
+        server.expected(ScreenKind::LateOrders).await
+    );
+
+    // The same request again, saying what is on the panel: 304, nothing to draw.
+    let r = server.wake(TOKEN, "timer", Some(&etag), "0.2.0").await;
+    assert_eq!(r.status(), 304);
+    assert_eq!(header(&r, "etag"), etag);
+    assert_eq!(header(&r, "x-refresh-seconds"), "600");
+    assert!(r.bytes().await.unwrap().is_empty());
+
+    // OK (refresh) keeps the screen. DOWN moves to the next in the shop's list.
+    let r = server
+        .wake(TOKEN, "button_refresh", Some(&etag), "0.2.0")
+        .await;
+    assert_eq!(r.status(), 304);
+    let r = server
+        .wake(TOKEN, "button_next", Some(&etag), "0.2.0")
+        .await;
+    assert_eq!(r.status(), 200);
+    let next_etag = header(&r, "etag").to_string();
+    assert_ne!(next_etag, etag);
+    assert_eq!(
+        r.bytes().await.unwrap().to_vec(),
+        server.expected(ScreenKind::WhereIsIt).await
+    );
+    // The timer then stays on it.
+    let r = server.wake(TOKEN, "timer", Some(&next_etag), "0.2.0").await;
+    assert_eq!(r.status(), 304);
+
+    // 22:00 in the shop's time zone: sleep until 07:00, nine hours on.
+    server.clock.set(at("2026-12-10T03:00:00Z"));
+    let r = server.wake(TOKEN, "timer", Some(&next_etag), "0.2.0").await;
+    assert_eq!(header(&r, "x-refresh-seconds"), (9 * 3600).to_string());
+    server.clock.set(seed::now(shop.timezone));
+
+    // Firmware: only once the rollout is on, and only for an older version.
+    shops::edit(&server.state.db, SHOP, None, None, None, Some(true))
+        .await
+        .unwrap();
+    let r = server.wake(TOKEN, "timer", Some(&next_etag), "0.2.0").await;
+    assert_eq!(
+        header(&r, "x-firmware-url"),
+        "https://pulseboard.test/firmware/pulseboard-0.3.0.bin"
+    );
+    let r = server.wake(TOKEN, "timer", Some(&next_etag), "0.3.0").await;
+    assert_eq!(header(&r, "x-firmware-url"), "");
+    let image = server
+        .http
+        .get(format!("{}/firmware/pulseboard-0.3.0.bin", server.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(image.bytes().await.unwrap().as_ref(), b"firmware image");
+    let outside = server
+        .http
+        .get(format!("{}/firmware/..%2Fpulseboard.db", server.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(outside.status(), 404);
+
+    // Every check-in was recorded, with the battery and signal it reported.
+    let device = devices::find(&server.state.db, MAC).await.unwrap();
+    assert_eq!(device.current_screen.as_deref(), Some("where_is_it"));
+    assert_eq!(
+        (
+            device.last.battery_mv,
+            device.last.battery_percent,
+            device.last.wifi_rssi
+        ),
+        (Some(3984), Some(78), Some(-61))
+    );
+    assert_eq!(device.last.firmware.as_deref(), Some("0.3.0"));
+    assert_eq!(
+        devices::check_in_count(&server.state.db, device.id)
+            .await
+            .unwrap(),
+        9
+    );
+
+    // A wrong token, no token, and a revoked token are all 401.
+    assert_eq!(
+        server
+            .wake("not-the-token", "timer", None, "0.2.0")
+            .await
+            .status(),
+        401
+    );
+    let bare = server
+        .http
+        .get(format!("{}/devices/screen", server.base))
+        .header("X-Device-Mac", MAC)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bare.status(), 401);
+    let out = cli::run(
+        &server.state,
+        &["device".into(), "revoke".into(), MAC.into()],
+    )
+    .await
+    .unwrap();
+    assert!(out.contains("revoked"), "{out}");
+    assert_eq!(
+        server.wake(TOKEN, "timer", None, "0.2.0").await.status(),
+        401
+    );
+}
+
+#[tokio::test]
+async fn stale_data_shows_data_delayed_and_fresh_data_names_the_store() {
+    let server = Server::start(Config::for_tests(), false).await;
+    server.import_factory_unit().await;
+    let shop = server.shop().await;
+    server.wake(TOKEN, "boot", None, "0.2.0").await; // The hello.
+
+    // Two hours after the last build the numbers still show.
+    server
+        .clock
+        .set(seed::now(shop.timezone) + Duration::hours(2));
+    let fresh = server
+        .wake(TOKEN, "timer", None, "0.2.0")
+        .await
+        .bytes()
+        .await
+        .unwrap();
+    assert_eq!(
+        fresh.to_vec(),
+        server.expected(ScreenKind::LateOrders).await
+    );
+    assert_eq!(
+        devices::find(&server.state.db, MAC)
+            .await
+            .unwrap()
+            .current_screen
+            .as_deref(),
+        Some("late_orders")
+    );
+
+    // Past three hours the device is told the data is delayed, with the
+    // time it was last good.
+    server
+        .clock
+        .set(seed::now(shop.timezone) + Duration::hours(3) + Duration::minutes(1));
+    let stale = server
+        .wake(TOKEN, "timer", None, "0.2.0")
+        .await
+        .bytes()
+        .await
+        .unwrap();
+    let frame = Frame {
+        store: Some(shop.name.clone()),
+        updated: "14:30".into(),
+    };
+    assert_eq!(
+        stale.to_vec(),
+        status::data_delayed("Wednesday 14:30", &frame)
+            .into_screen()
+            .to_vec()
+    );
+    assert_eq!(
+        devices::find(&server.state.db, MAC)
+            .await
+            .unwrap()
+            .current_screen
+            .as_deref(),
+        Some("data_delayed")
+    );
+}
+
+#[tokio::test]
+async fn a_development_unit_registers_and_is_linked() {
+    let server = Server::start(Config::for_tests(), true).await;
+    let register = |mac: &'static str| {
+        server
+            .http
+            .post(format!("{}/devices/register", server.base))
+            .header("X-Device-Mac", mac)
+            .json(&serde_json::json!({ "mac": mac, "model": "zectrix-note4", "firmware": "0.2.0" }))
+            .send()
+    };
+    let reply: serde_json::Value = register(MAC).await.unwrap().json().await.unwrap();
+    let token = reply["device_token"].as_str().unwrap().to_string();
+    assert!(token.len() < 128);
+
+    // Not linked to a shop yet: it shows how to link it.
+    let device = devices::find(&server.state.db, MAC).await.unwrap();
+    let code = device.pair_code.clone().unwrap();
+    let r = server.wake(&token, "boot", None, "0.2.0").await;
+    assert_eq!(
+        r.bytes().await.unwrap().to_vec(),
+        status::pairing(&code, MAC).into_screen().to_vec()
+    );
+
+    // Link it by its pair code. It says hello, then shows the example data.
+    let out = cli::run(
+        &server.state,
+        &["device".into(), "assign".into(), code, SHOP.into()],
+    )
+    .await
+    .unwrap();
+    assert!(out.contains("Tidebreak Outfitters"), "{out}");
+    let r = server.wake(&token, "boot", None, "0.2.0").await;
+    assert_eq!(header(&r, "x-refresh-seconds"), "60");
+    let r = server.wake(&token, "timer", None, "0.2.0").await;
+    let example_frame = Frame::example();
+    let late = pulseboardserver::render::screens::render(
+        &ScreenData::example(ScreenKind::LateOrders),
+        &example_frame,
+        &Settings::default().thresholds,
+    );
+    assert_eq!(
+        r.bytes().await.unwrap().to_vec(),
+        late.into_screen().to_vec()
+    );
+
+    // A bad body is a 400, not a crash.
+    let bad = server
+        .http
+        .post(format!("{}/devices/register", server.base))
+        .json(&serde_json::json!({ "mac": "nonsense" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad.status(), 400);
+}
+
+#[tokio::test]
+async fn registration_can_be_switched_off_and_a_dev_shop_links_at_once() {
+    let mut config = Config::for_tests();
+    config.allow_registration = false;
+    let server = Server::start(config, true).await;
+    let closed = server
+        .http
+        .post(format!("{}/devices/register", server.base))
+        .json(&serde_json::json!({ "mac": MAC }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(closed.status(), 404);
+
+    let mut config = Config::for_tests();
+    config.dev_shop = Some(SHOP.into());
+    let server = Server::start(config, true).await;
+    let reply: serde_json::Value = server
+        .http
+        .post(format!("{}/devices/register", server.base))
+        .json(&serde_json::json!({ "mac": MAC }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let device = devices::find(&server.state.db, MAC).await.unwrap();
+    assert_eq!(device.shop_id, Some(server.shop().await.id));
+    let r = server
+        .wake(
+            reply["device_token"].as_str().unwrap(),
+            "timer",
+            None,
+            "0.2.0",
+        )
+        .await;
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.bytes().await.unwrap().len(), 15_000);
+}
+
+#[tokio::test]
+async fn the_owner_changes_settings_and_the_next_screen_shows_them() {
+    let server = Server::start(Config::for_tests(), false).await;
+    server.import_factory_unit().await;
+    let shop = server.shop().await;
+    server.wake(TOKEN, "boot", None, "0.2.0").await;
+    let before = server
+        .wake(TOKEN, "timer", None, "0.2.0")
+        .await
+        .bytes()
+        .await
+        .unwrap();
+
+    // We make a link and send it to the owner.
+    let out = cli::run(&server.state, &["settings-link".into(), SHOP.into()])
+        .await
+        .unwrap();
+    let link = out
+        .lines()
+        .next()
+        .unwrap()
+        .rsplit('/')
+        .next()
+        .unwrap()
+        .to_string();
+    assert!(out.starts_with("https://pulseboard.test/s/"), "{out}");
+
+    let page = server
+        .http
+        .get(format!("{}/s/{link}", server.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(page.status(), 200);
+    let html = page.text().await.unwrap();
+    assert!(
+        html.contains("Tidebreak Outfitters")
+            && html.contains("Handling time")
+            && html.contains("order-status"),
+        "{html}"
+    );
+    assert!(html.contains("/preview/late_orders.png"));
+    assert!(
+        !html.contains("/preview/ad_return.png"),
+        "no ad account is connected"
+    );
+
+    // A preview is the PNG of what the device shows.
+    let preview = server
+        .http
+        .get(format!("{}/s/{link}/preview/late_orders.png", server.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(header(&preview, "content-type"), "image/png");
+    let png = preview.bytes().await.unwrap();
+    assert_eq!(
+        pulseboardserver::render::png::decode(&png)
+            .unwrap()
+            .to_vec(),
+        before.to_vec()
+    );
+
+    // The owner puts Sales today first, drops the rest but Late orders, and
+    // sets a 3-day handling time.
+    let form = [
+        ("order", "sales_today"),
+        ("show", "sales_today"),
+        ("order", "late_orders"),
+        ("show", "late_orders"),
+        ("order", "response"),
+        ("handling_days", "3"),
+        ("ship_cutoff", "15:00"),
+        ("wismo_tag", "order-status"),
+        ("quiet_hours", "on"),
+        ("quiet_start", "22:00"),
+        ("quiet_end", "07:00"),
+        ("late_orders", "10"),
+        ("first_reply_minutes", "120"),
+        ("reply_goal_minutes", "60"),
+        ("ad_return_target", "4"),
+    ];
+    let saved = server
+        .http
+        .post(format!("{}/s/{link}", server.base))
+        .form(&form)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(saved.status(), 303);
+    assert_eq!(header(&saved, "location"), format!("/s/{link}?saved=1"));
+
+    let settings = shops::settings(&server.state.db, shop.id).await.unwrap();
+    assert_eq!(
+        settings.screens,
+        vec![ScreenKind::SalesToday, ScreenKind::LateOrders]
+    );
+    assert_eq!(
+        (settings.handling_days, settings.ship_cutoff.as_str()),
+        (3, "15:00")
+    );
+
+    // The device's very next wake-up shows the new first screen...
+    let r = server.wake(TOKEN, "timer", None, "0.2.0").await;
+    assert_eq!(
+        r.bytes().await.unwrap().to_vec(),
+        server.expected(ScreenKind::SalesToday).await
+    );
+    // ...and DOWN shows Late orders worked out with the new handling time.
+    let r = server.wake(TOKEN, "button_next", None, "0.2.0").await;
+    let late = r.bytes().await.unwrap();
+    assert_ne!(late.to_vec(), before.to_vec());
+    assert_eq!(late.to_vec(), server.expected(ScreenKind::LateOrders).await);
+    let snapshot = store::snapshot(&server.state.db, shop.id, ScreenKind::LateOrders)
+        .await
+        .unwrap()
+        .unwrap();
+    let ScreenData::LateOrders(numbers) = snapshot.data else {
+        panic!("late orders")
+    };
+    assert_eq!(
+        (numbers.late, numbers.handling_days, numbers.cutoff.as_str()),
+        (5, 3, "15:00")
+    );
+    // The list has two screens now, so DOWN wraps back to the first.
+    let r = server.wake(TOKEN, "button_next", None, "0.2.0").await;
+    assert_eq!(
+        r.bytes().await.unwrap().to_vec(),
+        server.expected(ScreenKind::SalesToday).await
+    );
+
+    // A value that makes no sense is refused and nothing changes.
+    let bad = server
+        .http
+        .post(format!("{}/s/{link}", server.base))
+        .form(&[
+            ("order", "sales_today"),
+            ("show", "sales_today"),
+            ("handling_days", "0"),
+        ])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(bad.status(), 400);
+    assert!(bad.text().await.unwrap().contains("handling time must be"));
+    assert_eq!(
+        shops::settings(&server.state.db, shop.id)
+            .await
+            .unwrap()
+            .handling_days,
+        3
+    );
+
+    // A made-up link is a 404. So is the real one once revoked.
+    assert_eq!(
+        server
+            .http
+            .get(format!("{}/s/made-up", server.base))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+    cli::run(
+        &server.state,
+        &["settings-link".into(), SHOP.into(), "--revoke".into()],
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        server
+            .http
+            .get(format!("{}/s/{link}", server.base))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+    assert_eq!(
+        server
+            .http
+            .post(format!("{}/s/{link}", server.base))
+            .form(&form)
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+}
+
+#[tokio::test]
+async fn example_connections_add_ad_return_and_conversion() {
+    let server = Server::start(Config::for_tests(), true).await;
+    let shop = server.shop().await;
+    let settings = Settings::default();
+    assert_eq!(
+        show::available(&server.state, &shop, &settings)
+            .await
+            .unwrap()
+            .len(),
+        10
+    );
+
+    let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    cli::run(&server.state, &args(&["shop", "example-connections", SHOP]))
+        .await
+        .unwrap();
+    let all = show::available(&server.state, &shop, &settings)
+        .await
+        .unwrap();
+    assert_eq!(all, ScreenKind::PILOT_ORDER.to_vec());
+    for kind in [ScreenKind::AdReturn, ScreenKind::Conversion] {
+        let snapshot = store::snapshot(&server.state.db, shop.id, kind)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(snapshot.data, ScreenData::example(kind), "{kind:?}");
+    }
+
+    // The settings page says so, and offers to disconnect.
+    let link = store::create_settings_link(&server.state.db, shop.id)
+        .await
+        .unwrap();
+    let html = server
+        .http
+        .get(format!("{}/s/{link}", server.base))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        html.contains("connected to example data") && html.contains("/preview/ad_return.png"),
+        "{html}"
+    );
+    let gone = server
+        .http
+        .post(format!("{}/s/{link}/disconnect/meta", server.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(gone.status(), 303);
+    let gone = server
+        .http
+        .post(format!("{}/s/{link}/disconnect/google_ads", server.base))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(gone.status(), 303);
+    assert!(
+        !show::available(&server.state, &shop, &settings)
+            .await
+            .unwrap()
+            .contains(&ScreenKind::AdReturn)
+    );
+
+    cli::run(
+        &server.state,
+        &args(&["shop", "example-connections", SHOP, "off"]),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        show::available(&server.state, &shop, &settings)
+            .await
+            .unwrap()
+            .len(),
+        10
+    );
+}
+
+#[tokio::test]
+async fn the_admin_page_lists_devices_and_flags_the_quiet_ones() {
+    let server = Server::start(Config::for_tests(), false).await;
+    server.import_factory_unit().await;
+    let admin = |token: &'static str| {
+        server
+            .http
+            .get(format!("{}/admin?token={token}", server.base))
+            .send()
+    };
+
+    assert_eq!(admin("wrong").await.unwrap().status(), 401);
+    assert_eq!(
+        server
+            .http
+            .get(format!("{}/admin", server.base))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+
+    // Provisioned but never seen: flagged.
+    let html = admin("admin-test-token")
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        html.contains(MAC) && html.contains("Tidebreak Outfitters") && html.contains("never"),
+        "{html}"
+    );
+    assert!(html.contains("1 silent"), "{html}");
+
+    server.wake(TOKEN, "timer", None, "0.2.0").await;
+    let html = admin("admin-test-token")
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        html.contains("78% (3984 mV)") && html.contains("-61 dBm") && html.contains("0.2.0"),
+        "{html}"
+    );
+    assert!(
+        html.contains("late_orders") && html.contains("0 silent") && html.contains("just now"),
+        "{html}"
+    );
+
+    // Three hours later with no check-in, and the same on the command line.
+    server
+        .clock
+        .set(seed::now(chrono_tz::America::New_York) + Duration::hours(3));
+    let html = admin("admin-test-token")
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        html.contains("1 silent") && html.contains("3 h ago"),
+        "{html}"
+    );
+    let status = cli::run(&server.state, &["status".into()]).await.unwrap();
+    assert!(
+        status.contains("(SILENT)") && status.contains(MAC),
+        "{status}"
+    );
+
+    // The bearer header works too. With no admin token set there is no page.
+    let by_header = server
+        .http
+        .get(format!("{}/admin", server.base))
+        .bearer_auth("admin-test-token")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(by_header.status(), 200);
+    let mut config = Config::for_tests();
+    config.admin_token = None;
+    let closed = Server::start(config, true).await;
+    assert_eq!(
+        closed
+            .http
+            .get(format!("{}/admin?token=", closed.base))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+}
+
+#[tokio::test]
+async fn the_admin_commands_cover_a_units_whole_life() {
+    let server = Server::start(Config::for_tests(), true).await;
+    let run = |args: &[&str]| {
+        let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        let state = server.state.clone();
+        async move { cli::run(&state, &args).await }
+    };
+
+    let out = run(&[
+        "shop",
+        "add",
+        "second.myshopify.com",
+        "--name",
+        "Second Shop",
+        "--timezone",
+        "Australia/Sydney",
+        "--currency",
+        "AUD",
+    ])
+    .await
+    .unwrap();
+    assert!(
+        out.contains("Second Shop") && out.contains("Australia/Sydney"),
+        "{out}"
+    );
+    assert!(
+        run(&["shop", "add", "third.myshopify.com", "--name", "Third"])
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("--timezone")
+    );
+    let out = run(&[
+        "shop",
+        "edit",
+        "second.myshopify.com",
+        "--currency",
+        "NZD",
+        "--rollout",
+        "on",
+    ])
+    .await
+    .unwrap();
+    assert!(out.contains("NZD") && out.contains("rollout on"), "{out}");
+    let out = run(&["shop", "list"]).await.unwrap();
+    assert!(
+        out.contains(SHOP) && out.contains("second.myshopify.com") && out.contains("0 devices"),
+        "{out}"
+    );
+
+    // Import twice: the second time changes nothing. Rows with a missing or
+    // unknown shop are skipped and named, not half-imported.
+    let csv = format!(
+        "provisioned_at,mac,device_token,server,shop,firmware,firmware_sha256,wifi_ssid\n\
+         2026-12-09T04:00:00+00:00,AA:BB:CC:DD:EE:01,{TOKEN},https://x,{SHOP},f.bin,00,\n\
+         2026-12-09T04:01:00+00:00,AA:BB:CC:DD:EE:02,{TOKEN}-2,https://x,{SHOP},f.bin,00,\"Shop, Wi-Fi\"\n\
+         2026-12-09T04:02:00+00:00,AA:BB:CC:DD:EE:03,{TOKEN}-3,https://x,,f.bin,00,\n\
+         2026-12-09T04:03:00+00:00,AA:BB:CC:DD:EE:04,{TOKEN}-4,https://x,nobody.myshopify.com,f.bin,00,\n"
+    );
+    let path = std::env::temp_dir().join(format!("pulseboard-factory-{}.csv", std::process::id()));
+    std::fs::write(&path, &csv).unwrap();
+    let out = run(&["import-factory", path.to_str().unwrap()])
+        .await
+        .unwrap();
+    assert!(out.starts_with("2 added, 0 already there"), "{out}");
+    assert!(
+        out.contains("row 4") && out.contains("row 5") && out.contains("nobody.myshopify.com"),
+        "{out}"
+    );
+    assert!(!out.contains(TOKEN));
+    let out = run(&["import-factory", path.to_str().unwrap()])
+        .await
+        .unwrap();
+    assert!(out.starts_with("0 added, 2 already there"), "{out}");
+    std::fs::remove_file(&path).unwrap();
+
+    // The database holds hashes, never the tokens.
+    let (stored,): (String,) = sqlx::query_as("SELECT group_concat(token_hash) FROM devices")
+        .fetch_one(&server.state.db)
+        .await
+        .unwrap();
+    assert!(!stored.contains(TOKEN));
+
+    // Unit 01 breaks; unit 02 takes its place in the same shop.
+    let out = run(&["device", "swap", "AA:BB:CC:DD:EE:01", "aa-bb-cc-dd-ee-02"])
+        .await
+        .unwrap();
+    assert!(out.contains("takes over"), "{out}");
+    let out = run(&["device", "list"]).await.unwrap();
+    assert!(
+        out.contains("AA:BB:CC:DD:EE:01  revoked")
+            && out.contains("AA:BB:CC:DD:EE:02  paired  factory"),
+        "{out}"
+    );
+    let out = run(&["device", "rollout", "AA:BB:CC:DD:EE:02", "on"])
+        .await
+        .unwrap();
+    assert!(out.contains("rollout is on"), "{out}");
+
+    assert!(
+        run(&["device", "assign", "AA:BB:CC:DD:EE:99", SHOP])
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("no device")
+    );
+    assert!(
+        run(&["frobnicate"])
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("unknown command")
+    );
+    assert!(run(&["help"]).await.unwrap().contains("import-factory"));
+}
+
+#[tokio::test]
+async fn previews_write_every_screen_and_a_contact_sheet() {
+    let server = Server::start(Config::for_tests(), true).await;
+    let dir = std::env::temp_dir().join(format!("pulseboard-previews-{}", std::process::id()));
+    let out = cli::run(
+        &server.state,
+        &[
+            "render-previews".into(),
+            "--out".into(),
+            dir.to_str().unwrap().into(),
+        ],
+    )
+    .await
+    .unwrap();
+    // 12 screens, 4 status screens and the sheet.
+    assert!(out.contains("17 files"), "{out}");
+    for kind in ScreenKind::ALL {
+        let path = dir.join(format!("{:02}_{}.png", kind.number(), kind.key()));
+        let screen = pulseboardserver::render::png::decode(&std::fs::read(&path).unwrap()).unwrap();
+        // The previews are the approved renders: same numbers, same pixels.
+        let golden = std::fs::read(format!(
+            "{}/tests/golden/{:02}_{}.png",
+            env!("CARGO_MANIFEST_DIR"),
+            kind.number(),
+            kind.key()
+        ))
+        .unwrap();
+        assert_eq!(
+            screen.to_vec(),
+            pulseboardserver::render::png::decode(&golden)
+                .unwrap()
+                .to_vec(),
+            "{kind:?}"
+        );
+    }
+    assert!(dir.join("contact_sheet.png").exists() && dir.join("status_hello.png").exists());
+
+    // For a real shop: what its device would get, in its own order.
+    let shop_dir = dir.join("shop");
+    let out = cli::run(
+        &server.state,
+        &[
+            "render-previews".into(),
+            "--shop".into(),
+            SHOP.into(),
+            "--out".into(),
+            shop_dir.to_str().unwrap().into(),
+        ],
+    )
+    .await
+    .unwrap();
+    assert!(out.contains("12 files"), "{out}");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -36,7 +36,13 @@ pub fn render(m: &AdReturn, f: &Frame, loud: bool) -> Canvas {
 
     c.text(LEFT, 81, LABEL, "RETURN PER DAY", BLACK);
     c.dashed_hline(140, 157, 88, 3, 2, BLACK);
-    c.text(160, 81, LABEL, &format!("TARGET {}", times(m.target)), BLACK);
+    c.text(
+        160,
+        81,
+        LABEL,
+        &format!("TARGET {}", times(m.target)),
+        BLACK,
+    );
 
     let best = (0..7).filter_map(|i| m.day_ratio(i)).fold(0.0, f64::max);
     let top = best.max(m.target * 1.15).max(0.1);
@@ -52,7 +58,13 @@ pub fn render(m: &AdReturn, f: &Frame, loud: bool) -> Canvas {
     frame::week_letters(&mut c, m.first_weekday);
 
     frame::divider(&mut c);
-    frame::stat(&mut c, 81, "AD SPEND", &money(m.spend_cents(), cur), Some("Meta + Google"));
+    frame::stat(
+        &mut c,
+        81,
+        "AD SPEND",
+        &money(m.spend_cents(), cur),
+        Some("Meta + Google"),
+    );
     frame::stat(&mut c, 141, "SALES", &money(m.sales_cents(), cur), None);
     let cost = m
         .cost_per_new_customer_cents()

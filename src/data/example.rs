@@ -32,7 +32,11 @@ pub fn spend(network: &str, from: NaiveDate, to: NaiveDate) -> Vec<DaySpend> {
             continue;
         }
         let meta = dollars * 3 / 5;
-        let cents = if network == "meta" { meta } else { dollars - meta } * 100;
+        let cents = if network == "meta" {
+            meta
+        } else {
+            dollars - meta
+        } * 100;
         out.push(DaySpend { day, cents });
     }
     out
@@ -51,7 +55,11 @@ mod tests {
     fn the_two_networks_add_up_to_the_planned_spend() {
         let from = seed::today() - chrono::Duration::days(7);
         let to = seed::today() - chrono::Duration::days(1);
-        let total: i64 = ["meta", "google_ads"].iter().flat_map(|n| spend(n, from, to)).map(|d| d.cents).sum();
+        let total: i64 = ["meta", "google_ads"]
+            .iter()
+            .flat_map(|n| spend(n, from, to))
+            .map(|d| d.cents)
+            .sum();
         assert_eq!(total, 1_165_000);
         assert_eq!(spend("meta", from, to).len(), 7);
         assert!(is_example(&detail()));

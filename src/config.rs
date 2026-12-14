@@ -58,15 +58,23 @@ pub struct Config {
 }
 
 fn var(name: &str) -> Option<String> {
-    std::env::var(name).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+    std::env::var(name)
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
 }
 
 fn flag(name: &str, default: bool) -> bool {
-    var(name).map(|v| v != "0" && !v.eq_ignore_ascii_case("false")).unwrap_or(default)
+    var(name)
+        .map(|v| v != "0" && !v.eq_ignore_ascii_case("false"))
+        .unwrap_or(default)
 }
 
 fn oauth_app(id: &str, secret: &str) -> Option<OAuthApp> {
-    Some(OAuthApp { client_id: var(id)?, client_secret: var(secret)? })
+    Some(OAuthApp {
+        client_id: var(id)?,
+        client_secret: var(secret)?,
+    })
 }
 
 impl Config {
@@ -77,7 +85,9 @@ impl Config {
                 .map_err(|_| Error::Invalid(format!("PULSEBOARD_BIND is not an address: {v}")))?,
             None => "127.0.0.1:8080".parse().expect("valid default"),
         };
-        let master_key = var("PULSEBOARD_MASTER_KEY").map(|v| MasterKey::from_hex(&v)).transpose()?;
+        let master_key = var("PULSEBOARD_MASTER_KEY")
+            .map(|v| MasterKey::from_hex(&v))
+            .transpose()?;
         let default_refresh_seconds = match var("PULSEBOARD_REFRESH_SECONDS") {
             Some(v) => v
                 .parse()
@@ -96,7 +106,9 @@ impl Config {
             admin_token: var("PULSEBOARD_ADMIN_TOKEN"),
             allow_registration: flag("PULSEBOARD_ALLOW_REGISTRATION", true),
             default_refresh_seconds,
-            firmware_dir: var("PULSEBOARD_FIRMWARE_DIR").unwrap_or_else(|| "firmware".into()).into(),
+            firmware_dir: var("PULSEBOARD_FIRMWARE_DIR")
+                .unwrap_or_else(|| "firmware".into())
+                .into(),
             dev_shop: var("PULSEBOARD_DEV_SHOP"),
             meta: oauth_app("META_APP_ID", "META_APP_SECRET"),
             google: oauth_app("GOOGLE_ADS_CLIENT_ID", "GOOGLE_ADS_CLIENT_SECRET"),
@@ -109,9 +121,7 @@ impl Config {
         Self {
             bind_addr: "127.0.0.1:0".parse().expect("valid"),
             database: ":memory:".into(),
-            master_key: Some(
-                MasterKey::from_hex(&"0f".repeat(32)).expect("valid test key"),
-            ),
+            master_key: Some(MasterKey::from_hex(&"0f".repeat(32)).expect("valid test key")),
             public_url: "https://pulseboard.test".into(),
             admin_token: Some("admin-test-token".into()),
             allow_registration: true,

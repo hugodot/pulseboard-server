@@ -33,9 +33,8 @@ pub struct SalesToday {
 impl SalesToday {
     /// Change against last week to the same time, in percent.
     pub fn change_percent(&self) -> Option<f64> {
-        (self.last_week_to_now_cents > 0).then(|| {
-            (self.sales_cents as f64 / self.last_week_to_now_cents as f64 - 1.0) * 100.0
-        })
+        (self.last_week_to_now_cents > 0)
+            .then(|| (self.sales_cents as f64 / self.last_week_to_now_cents as f64 - 1.0) * 100.0)
     }
 
     pub fn average_order_cents(&self) -> Option<i64> {
@@ -91,8 +90,15 @@ impl SalesToday {
 impl SalesToday {
     pub async fn compute(w: &dyn Warehouse, shop: &Shop, f: &TimeFrame) -> Result<Self> {
         let last_week_now = f.same_time_days_ago(7);
-        let params: [Param; 4] = [f.today_start().into(), f.now.into(), f.day_start(-7).into(), f.day_start(-6).into()];
-        let rows = w.query(shop, include_str!("sql/sales_today.sql"), &params).await?;
+        let params: [Param; 4] = [
+            f.today_start().into(),
+            f.now.into(),
+            f.day_start(-7).into(),
+            f.day_start(-6).into(),
+        ];
+        let rows = w
+            .query(shop, include_str!("sql/sales_today.sql"), &params)
+            .await?;
 
         let mut m = SalesToday {
             sales_cents: 0,
@@ -124,7 +130,14 @@ impl SalesToday {
             }
         }
         let running = |by_hour: &[i64; 24], hours: usize| -> Vec<i64> {
-            by_hour.iter().take(hours).scan(0, |sum, c| { *sum += c; Some(*sum) }).collect()
+            by_hour
+                .iter()
+                .take(hours)
+                .scan(0, |sum, c| {
+                    *sum += c;
+                    Some(*sum)
+                })
+                .collect()
         };
         // Today only has complete hours up to now; the part-hour is the total.
         m.today_by_hour_cents = running(&today, m.now_hour.floor() as usize);

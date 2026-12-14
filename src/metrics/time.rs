@@ -5,7 +5,9 @@
 //! last week) is worked out here and bound as a parameter, so the SQL has no
 //! date arithmetic and stays portable.
 
-use chrono::{DateTime, Datelike, Duration, LocalResult, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc};
+use chrono::{
+    DateTime, Datelike, Duration, LocalResult, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc,
+};
 use chrono_tz::Tz;
 
 #[derive(Clone, Debug)]
@@ -32,7 +34,11 @@ pub fn local_to_utc(tz: Tz, local: NaiveDateTime) -> DateTime<Utc> {
 
 impl TimeFrame {
     pub fn new(tz: Tz, now: DateTime<Utc>) -> Self {
-        Self { tz, now, today: now.with_timezone(&tz).date_naive() }
+        Self {
+            tz,
+            now,
+            today: now.with_timezone(&tz).date_naive(),
+        }
     }
 
     /// The local date `offset` days from today: 0 is today, -1 yesterday.
@@ -42,7 +48,10 @@ impl TimeFrame {
 
     /// Local midnight at the start of the day `offset` days from today.
     pub fn day_start(&self, offset: i64) -> DateTime<Utc> {
-        local_to_utc(self.tz, self.date(offset).and_hms_opt(0, 0, 0).expect("midnight"))
+        local_to_utc(
+            self.tz,
+            self.date(offset).and_hms_opt(0, 0, 0).expect("midnight"),
+        )
     }
 
     pub fn today_start(&self) -> DateTime<Utc> {
@@ -98,7 +107,10 @@ impl TimeFrame {
 
     /// `now` with its weekday, for "Data delayed": `Tuesday 11:05`.
     pub fn updated_long_label(&self) -> String {
-        self.now.with_timezone(&self.tz).format("%A %H:%M").to_string()
+        self.now
+            .with_timezone(&self.tz)
+            .format("%A %H:%M")
+            .to_string()
     }
 }
 
@@ -107,7 +119,9 @@ mod tests {
     use super::*;
 
     fn at(text: &str) -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339(text).unwrap().with_timezone(&Utc)
+        DateTime::parse_from_rfc3339(text)
+            .unwrap()
+            .with_timezone(&Utc)
     }
 
     #[test]
@@ -147,8 +161,14 @@ mod tests {
     fn a_skipped_midnight_moves_forward() {
         // Clocks in Beirut jump from 00:00 to 01:00 at the start of DST.
         let tz = chrono_tz::Asia::Beirut;
-        let local = NaiveDate::from_ymd_opt(2026, 3, 29).unwrap().and_hms_opt(0, 0, 0).unwrap();
+        let local = NaiveDate::from_ymd_opt(2026, 3, 29)
+            .unwrap()
+            .and_hms_opt(0, 0, 0)
+            .unwrap();
         let utc = local_to_utc(tz, local);
-        assert_eq!(utc.with_timezone(&tz).date_naive().to_string(), "2026-03-29");
+        assert_eq!(
+            utc.with_timezone(&tz).date_naive().to_string(),
+            "2026-03-29"
+        );
     }
 }

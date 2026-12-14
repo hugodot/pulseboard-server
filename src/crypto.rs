@@ -23,7 +23,9 @@ impl MasterKey {
     pub fn from_hex(hex: &str) -> Result<Self> {
         let hex = hex.trim();
         if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(Error::Crypto("the master key must be 64 hex characters".into()));
+            return Err(Error::Crypto(
+                "the master key must be 64 hex characters".into(),
+            ));
         }
         let mut key = [0u8; 32];
         for (i, byte) in key.iter_mut().enumerate() {
@@ -49,7 +51,9 @@ impl MasterKey {
         let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&self.0));
         cipher
             .decrypt(Nonce::from_slice(nonce), ciphertext)
-            .map_err(|_| Error::Crypto("could not decrypt: wrong master key or damaged data".into()))
+            .map_err(|_| {
+                Error::Crypto("could not decrypt: wrong master key or damaged data".into())
+            })
     }
 }
 
@@ -66,7 +70,11 @@ pub fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
         .chain_update(block.map(|b| b ^ 0x36))
         .chain_update(message)
         .finalize();
-    Sha256::new().chain_update(block.map(|b| b ^ 0x5c)).chain_update(inner).finalize().into()
+    Sha256::new()
+        .chain_update(block.map(|b| b ^ 0x5c))
+        .chain_update(inner)
+        .finalize()
+        .into()
 }
 
 /// Compare two strings without stopping at the first difference, so the
@@ -97,7 +105,10 @@ mod tests {
     #[test]
     fn nonces_are_fresh() {
         let key = MasterKey::from_hex(KEY).unwrap();
-        assert_ne!(key.encrypt(b"same").unwrap().0, key.encrypt(b"same").unwrap().0);
+        assert_ne!(
+            key.encrypt(b"same").unwrap().0,
+            key.encrypt(b"same").unwrap().0
+        );
     }
 
     #[test]
@@ -113,10 +124,19 @@ mod tests {
     #[test]
     fn hmac_matches_the_rfc_4231_test_vector() {
         let mac = hmac_sha256(b"Jefe", b"what do ya want for nothing?");
-        assert_eq!(to_hex(&mac), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+        assert_eq!(
+            to_hex(&mac),
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+        );
         // A key longer than one block is hashed first.
-        let mac = hmac_sha256(&[0xaa; 131], b"Test Using Larger Than Block-Size Key - Hash Key First");
-        assert_eq!(to_hex(&mac), "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54");
+        let mac = hmac_sha256(
+            &[0xaa; 131],
+            b"Test Using Larger Than Block-Size Key - Hash Key First",
+        );
+        assert_eq!(
+            to_hex(&mac),
+            "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"
+        );
         assert!(constant_time_eq("abc", "abc"));
         assert!(!constant_time_eq("abc", "abd"));
         assert!(!constant_time_eq("abc", "abcd"));

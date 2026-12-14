@@ -27,12 +27,12 @@ impl Customers {
         self.per_day.iter().map(|d| d.0).sum()
     }
 
-    pub fn new(&self) -> u32 {
+    pub fn new_orders(&self) -> u32 {
         self.per_day.iter().map(|d| d.1).sum()
     }
 
     pub fn orders(&self) -> u32 {
-        self.returning() + self.new()
+        self.returning() + self.new_orders()
     }
 
     pub fn share_percent(&self) -> Option<f64> {
@@ -40,8 +40,7 @@ impl Customers {
     }
 
     pub fn prev_share_percent(&self) -> Option<f64> {
-        (self.prev_orders > 0)
-            .then(|| self.prev_returning as f64 / self.prev_orders as f64 * 100.0)
+        (self.prev_orders > 0).then(|| self.prev_returning as f64 / self.prev_orders as f64 * 100.0)
     }
 
     pub fn change_points(&self) -> Option<f64> {
@@ -54,7 +53,8 @@ impl Customers {
     }
 
     pub fn new_average_cents(&self) -> Option<i64> {
-        (self.new() > 0).then(|| (self.new_sales_cents as f64 / self.new() as f64).round() as i64)
+        (self.new_orders() > 0)
+            .then(|| (self.new_sales_cents as f64 / self.new_orders() as f64).round() as i64)
     }
 
     pub fn example() -> Self {
@@ -81,7 +81,9 @@ impl Customers {
 impl Customers {
     pub async fn compute(w: &dyn Warehouse, shop: &Shop, f: &TimeFrame) -> Result<Self> {
         let params: [Param; 2] = [f.prev_week_start().into(), f.today_start().into()];
-        let rows = w.query(shop, include_str!("sql/customers.sql"), &params).await?;
+        let rows = w
+            .query(shop, include_str!("sql/customers.sql"), &params)
+            .await?;
         let mut m = Customers {
             per_day: [(0, 0); 7],
             first_weekday: f.weekday_of(-7),

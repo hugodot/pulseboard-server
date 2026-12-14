@@ -72,7 +72,9 @@ impl Row {
             Value::Int(v) => Ok(*v),
             Value::Real(v) if v.fract() == 0.0 => Ok(*v as i64),
             Value::Null => Ok(0),
-            other => Err(Error::Upstream(format!("{column} is not a whole number: {other:?}"))),
+            other => Err(Error::Upstream(format!(
+                "{column} is not a whole number: {other:?}"
+            ))),
         }
     }
 
@@ -133,14 +135,21 @@ impl Row {
             Value::Text(t) => DateTime::parse_from_rfc3339(t)
                 .map(|d| Some(d.with_timezone(&Utc)))
                 .map_err(|_| Error::Upstream(format!("{column} is not a time: {t}"))),
-            other => Err(Error::Upstream(format!("{column} is not a time: {other:?}"))),
+            other => Err(Error::Upstream(format!(
+                "{column} is not a time: {other:?}"
+            ))),
         }
     }
 }
 
 pub trait Warehouse: Send + Sync {
     /// Run one fixed query for a shop.
-    fn query<'a>(&'a self, shop: &'a Shop, sql: &'a str, params: &'a [Param]) -> BoxFuture<'a, Result<Vec<Row>>>;
+    fn query<'a>(
+        &'a self,
+        shop: &'a Shop,
+        sql: &'a str,
+        params: &'a [Param],
+    ) -> BoxFuture<'a, Result<Vec<Row>>>;
 
     /// When the shop's data was last rebuilt. This is the "now" every metric
     /// is worked out for, and the UPDATED time in the footer.

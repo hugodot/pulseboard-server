@@ -29,7 +29,15 @@ pub fn render(m: &Refunds, f: &Frame, loud: bool) -> Canvas {
     c.text(LEFT, 81, LABEL, "MOST REFUNDED ITEMS", BLACK);
     let most = m.top_items.first().map(|i| i.1).unwrap_or(0).max(1) as f64;
     for (i, (name, units)) in m.top_items.iter().take(4).enumerate() {
-        frame::bar_row(&mut c, 99 + 36 * i as i32, 21, name, &units.to_string(), *units as f64 / most, 243);
+        frame::bar_row(
+            &mut c,
+            99 + 36 * i as i32,
+            21,
+            name,
+            &units.to_string(),
+            *units as f64 / most,
+            243,
+        );
     }
     if m.top_items.is_empty() {
         c.text(LEFT, 99, frame::ROW, "No refunds this week", BLACK);
@@ -44,9 +52,24 @@ pub fn render(m: &Refunds, f: &Frame, loud: bool) -> Canvas {
 
     frame::divider(&mut c);
     let of_orders = format!("of {} orders", m.orders);
-    frame::stat(&mut c, 81, "REFUNDED", &m.refunded_orders.to_string(), Some(&of_orders));
-    frame::stat(&mut c, 141, "AMOUNT", &money(m.refunded_cents, &m.currency), None);
-    let share = m.share_of_sales_percent().map(percent1).unwrap_or_else(|| "–".into());
+    frame::stat(
+        &mut c,
+        81,
+        "REFUNDED",
+        &m.refunded_orders.to_string(),
+        Some(&of_orders),
+    );
+    frame::stat(
+        &mut c,
+        141,
+        "AMOUNT",
+        &money(m.refunded_cents, &m.currency),
+        None,
+    );
+    let share = m
+        .share_of_sales_percent()
+        .map(percent1)
+        .unwrap_or_else(|| "–".into());
     frame::stat(&mut c, 193, "OF SALES", &share, None);
 
     frame::footer(&mut c, f);

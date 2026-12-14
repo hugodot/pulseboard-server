@@ -327,7 +327,11 @@ mod tests {
     fn pilot_order_leads_with_the_three_problem_screens() {
         assert_eq!(
             &ScreenKind::PILOT_ORDER[..3],
-            &[ScreenKind::LateOrders, ScreenKind::WhereIsIt, ScreenKind::Response]
+            &[
+                ScreenKind::LateOrders,
+                ScreenKind::WhereIsIt,
+                ScreenKind::Response
+            ]
         );
         let mut sorted = ScreenKind::PILOT_ORDER.to_vec();
         sorted.sort_by_key(|k| k.number());

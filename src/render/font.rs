@@ -47,7 +47,7 @@ impl Font {
     /// centred text is measured with.
     pub fn width(self, text: &str) -> i32 {
         let face = self.face();
-        text.chars().map(|c| face.glyph(c).advance as i32).sum()
+        text.chars().map(|c| face.glyph(c).advance).sum()
     }
 
     /// Where every inked pixel of `text` lands when drawn at the origin.
@@ -308,7 +308,10 @@ mod tests {
     fn ink_box_matches_the_design_title() {
         // "SALES TODAY" drawn at (14, 10) inks (15, 16)..(207, 35) in the PNG.
         let ink = Font::sans_bold(27).layout("SALES TODAY").ink().unwrap();
-        assert_eq!((ink.0 + 14, ink.1 + 10, ink.2 + 14, ink.3 + 10), (15, 16, 207, 35));
+        assert_eq!(
+            (ink.0 + 14, ink.1 + 10, ink.2 + 14, ink.3 + 10),
+            (15, 16, 207, 35)
+        );
     }
 
     #[test]

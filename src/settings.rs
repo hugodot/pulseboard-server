@@ -35,9 +35,15 @@ impl Default for Settings {
             screens: ScreenKind::PILOT_ORDER.to_vec(),
             handling_days: 2,
             ship_cutoff: "16:00".into(),
-            wismo_tags: ["order-status", "wismo", "shipping", "tracking", "where-is-my-order"]
-                .map(String::from)
-                .to_vec(),
+            wismo_tags: [
+                "order-status",
+                "wismo",
+                "shipping",
+                "tracking",
+                "where-is-my-order",
+            ]
+            .map(String::from)
+            .to_vec(),
             quiet_hours: true,
             quiet_start: "22:00".into(),
             quiet_end: "07:00".into(),
@@ -81,12 +87,18 @@ impl Settings {
             return Err(invalid("quiet hours must start and end at different times"));
         }
         if !(1..=24 * 60).contains(&self.reply_goal_minutes) {
-            return Err(invalid("the reply goal must be between 1 minute and 24 hours"));
+            return Err(invalid(
+                "the reply goal must be between 1 minute and 24 hours",
+            ));
         }
         if !(0.1..=100.0).contains(&self.ad_return_target) {
             return Err(invalid("the ad return target must be between 0.1 and 100"));
         }
-        if self.wismo_tags.iter().any(|t| t.trim().is_empty() || t.len() > 80) {
+        if self
+            .wismo_tags
+            .iter()
+            .any(|t| t.trim().is_empty() || t.len() > 80)
+        {
             return Err(invalid("a tag is empty or too long"));
         }
         Ok(())
@@ -111,7 +123,10 @@ mod tests {
         s.validate().unwrap();
         assert_eq!(s.screens[0], ScreenKind::LateOrders);
         assert_eq!(s.screens.len(), 12);
-        assert_eq!((s.quiet_start_minutes(), s.quiet_end_minutes()), (22 * 60, 7 * 60));
+        assert_eq!(
+            (s.quiet_start_minutes(), s.quiet_end_minutes()),
+            (22 * 60, 7 * 60)
+        );
     }
 
     #[test]

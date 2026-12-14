@@ -60,10 +60,17 @@ fn median(values: &mut [i64]) -> Option<i64> {
 }
 
 impl Response {
-    pub async fn compute(w: &dyn Warehouse, shop: &Shop, settings: &Settings, f: &TimeFrame) -> Result<Self> {
+    pub async fn compute(
+        w: &dyn Warehouse,
+        shop: &Shop,
+        settings: &Settings,
+        f: &TimeFrame,
+    ) -> Result<Self> {
         let (today_start, yesterday_start) = (f.today_start(), f.day_start(-1));
         let params: [Param; 2] = [f.day_start(-8).into(), f.now.into()];
-        let tickets = w.query(shop, include_str!("sql/response_tickets.sql"), &params).await?;
+        let tickets = w
+            .query(shop, include_str!("sql/response_tickets.sql"), &params)
+            .await?;
 
         // First replies sent today and yesterday, whenever the ticket came
         // in. A slow reply to an old ticket counts on the day it was sent.
@@ -95,12 +102,26 @@ impl Response {
             }
         }
 
-        let waiting = w.query(shop, include_str!("sql/waiting_tickets.sql"), &[f.now.into()]).await?;
+        let waiting = w
+            .query(
+                shop,
+                include_str!("sql/waiting_tickets.sql"),
+                &[f.now.into()],
+            )
+            .await?;
         let waiting = super::where_is_it::group_by_ticket(&waiting, "last_received_message_at")?;
         let mut bands = [0u32; 4];
         for ticket in &waiting {
             let hours = (f.now - ticket.at).num_seconds() as f64 / 3600.0;
-            let band = if hours < 1.0 { 0 } else if hours < 4.0 { 1 } else if hours < 8.0 { 2 } else { 3 };
+            let band = if hours < 1.0 {
+                0
+            } else if hours < 4.0 {
+                1
+            } else if hours < 8.0 {
+                2
+            } else {
+                3
+            };
             bands[band] += 1;
         }
         // Rows come longest wait first.
@@ -111,7 +132,8 @@ impl Response {
             waiting: bands,
             oldest_wait_secs: oldest.map(|t| (f.now - t.at).num_seconds()),
             oldest_subject: oldest.map(|t| t.subject.clone()),
-            replied_within_hour_percent: (counted > 0).then(|| within_hour as f64 / counted as f64 * 100.0),
+            replied_within_hour_percent: (counted > 0)
+                .then(|| within_hour as f64 / counted as f64 * 100.0),
             goal_minutes: settings.reply_goal_minutes,
         })
     }

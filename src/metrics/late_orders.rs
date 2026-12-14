@@ -63,14 +63,21 @@ impl LateOrders {
 }
 
 impl LateOrders {
-    pub async fn compute(w: &dyn Warehouse, shop: &Shop, settings: &Settings, f: &TimeFrame) -> Result<Self> {
+    pub async fn compute(
+        w: &dyn Warehouse,
+        shop: &Shop,
+        settings: &Settings,
+        f: &TimeFrame,
+    ) -> Result<Self> {
         let days = settings.handling_days as i64;
         // Late: older than the handling time. Due today: reaches it before
         // the day ends.
         let late_before = f.same_time_days_ago(days);
         let due_before = f.day_start(1 - days);
 
-        let open = w.query(shop, include_str!("sql/late_orders_open.sql"), &[]).await?;
+        let open = w
+            .query(shop, include_str!("sql/late_orders_open.sql"), &[])
+            .await?;
         let mut m = LateOrders {
             late: 0,
             late_at_midnight: 0,
@@ -93,7 +100,13 @@ impl LateOrders {
                 }
                 m.late += 1;
                 let age_days = (f.now - processed).num_seconds() as f64 / 86_400.0;
-                let band = if age_days < (days + 1) as f64 { 0 } else if age_days < (days + 3) as f64 { 1 } else { 2 };
+                let band = if age_days < (days + 1) as f64 {
+                    0
+                } else if age_days < (days + 3) as f64 {
+                    1
+                } else {
+                    2
+                };
                 m.bands[band] += 1;
             } else if processed < due_before {
                 m.due_today += 1;
@@ -101,7 +114,9 @@ impl LateOrders {
         }
 
         let params: [Param; 2] = [f.today_start().into(), f.day_start(-days).into()];
-        let shipped = w.query(shop, include_str!("sql/late_orders_shipped.sql"), &params).await?;
+        let shipped = w
+            .query(shop, include_str!("sql/late_orders_shipped.sql"), &params)
+            .await?;
         if let Some(row) = shipped.first() {
             m.shipped_today = row.int("shipped_today")? as u32;
             m.late_at_midnight = row.int("late_at_midnight")? as u32;

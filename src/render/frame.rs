@@ -94,7 +94,11 @@ fn origin_for_baseline(font: Font, baseline: i32) -> i32 {
 }
 
 pub fn header(c: &mut Canvas, h: &Header) {
-    let (ink, paper) = if h.loud { (WHITE, BLACK) } else { (BLACK, WHITE) };
+    let (ink, paper) = if h.loud {
+        (WHITE, BLACK)
+    } else {
+        (BLACK, WHITE)
+    };
     if h.loud {
         c.fill(Rect::new(0, 0, 400, 72), BLACK);
     }
@@ -113,7 +117,11 @@ pub fn header(c: &mut Canvas, h: &Header) {
 
     if let Some((trend, text)) = &h.badge {
         let text_x = 378 - BADGE.width(text);
-        let box_x = if *trend == Trend::Flat { text_x - 9 } else { text_x - 23 };
+        let box_x = if *trend == Trend::Flat {
+            text_x - 9
+        } else {
+            text_x - 23
+        };
         c.fill(Rect::new(box_x, 40, 387 - box_x, 23), ink);
         arrow(c, box_x + 12, 47, *trend, paper);
         c.text(text_x, 43, BADGE, text, paper);
@@ -151,7 +159,13 @@ pub fn divider(c: &mut Canvas) {
 pub fn stat(c: &mut Canvas, y: i32, label: &str, value: &str, note: Option<&str>) {
     c.text(SIDEBAR_X, y, LABEL, label, BLACK);
     let font = fit(value, &[21, 18, 16, 15], RIGHT - SIDEBAR_X + 1);
-    c.text(SIDEBAR_X, y + 16 + (21 - font.1 as i32) / 2, font, value, BLACK);
+    c.text(
+        SIDEBAR_X,
+        y + 16 + (21 - font.1 as i32) / 2,
+        font,
+        value,
+        BLACK,
+    );
     if let Some(note) = note {
         let note = ellipsize(note, NOTE, RIGHT - SIDEBAR_X + 2);
         c.text(SIDEBAR_X, y + 40, NOTE, &note, BLACK);
@@ -170,7 +184,15 @@ pub fn panel_rule(c: &mut Canvas, y: i32) {
 
 /// A labelled row with a proportion bar under it, as on the late-orders and
 /// response screens. `y` is the top of the label; the bar sits `bar_dy` below.
-pub fn bar_row(c: &mut Canvas, y: i32, bar_dy: i32, label: &str, value: &str, share: f64, width: i32) {
+pub fn bar_row(
+    c: &mut Canvas,
+    y: i32,
+    bar_dy: i32,
+    label: &str,
+    value: &str,
+    share: f64,
+    width: i32,
+) {
     let label = ellipsize(label, ROW, width - ROW.width(value) - 12);
     c.text(LEFT, y, ROW, &label, BLACK);
     c.text_right(LEFT + width - 1, y, ROW, value, BLACK);
@@ -190,7 +212,11 @@ pub fn proportion_bar(c: &mut Canvas, x: i32, y: i32, width: i32, share: f64) {
 pub fn round_half_even(v: f64) -> f64 {
     let floor = v.floor();
     if v - floor == 0.5 {
-        if (floor as i64) % 2 == 0 { floor } else { floor + 1.0 }
+        if (floor as i64) % 2 == 0 {
+            floor
+        } else {
+            floor + 1.0
+        }
     } else {
         v.round()
     }
@@ -200,7 +226,13 @@ pub fn round_half_even(v: f64) -> f64 {
 /// best-sellers screen. `i` is the row, 0 to 4.
 pub fn ranked_row(c: &mut Canvas, i: i32, name: &str, value: &str, share: f64) {
     let y = 86 + 33 * i;
-    c.text(LEFT, y - 1, Font::sans_bold(16), &(i + 1).to_string(), BLACK);
+    c.text(
+        LEFT,
+        y - 1,
+        Font::sans_bold(16),
+        &(i + 1).to_string(),
+        BLACK,
+    );
     let name = ellipsize(name, ROW, 236 - 32 - ROW.width(value) - 10);
     c.text(32, y, ROW, &name, BLACK);
     c.text_right(236, y, ROW, value, BLACK);
@@ -311,7 +343,12 @@ mod tests {
     fn wrap_breaks_on_spaces() {
         let lines = wrap("“Refund not received”", SUBTITLE, 113, 2);
         assert_eq!(lines, vec!["“Refund not", "received”"]);
-        let lines = wrap("One two three four five six seven eight nine ten", SUBTITLE, 60, 2);
+        let lines = wrap(
+            "One two three four five six seven eight nine ten",
+            SUBTITLE,
+            60,
+            2,
+        );
         assert_eq!(lines.len(), 2);
         assert!(lines[1].ends_with('…'));
     }

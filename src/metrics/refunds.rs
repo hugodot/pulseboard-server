@@ -43,8 +43,7 @@ impl Refunds {
     }
 
     pub fn share_of_sales_percent(&self) -> Option<f64> {
-        (self.sales_cents > 0)
-            .then(|| self.refunded_cents as f64 / self.sales_cents as f64 * 100.0)
+        (self.sales_cents > 0).then(|| self.refunded_cents as f64 / self.sales_cents as f64 * 100.0)
     }
 
     pub fn example() -> Self {
@@ -68,9 +67,16 @@ impl Refunds {
 }
 
 impl Refunds {
-    pub async fn compute(w: &dyn Warehouse, shop: &Shop, f: &TimeFrame, daily: &DailyOrders) -> Result<Self> {
+    pub async fn compute(
+        w: &dyn Warehouse,
+        shop: &Shop,
+        f: &TimeFrame,
+        daily: &DailyOrders,
+    ) -> Result<Self> {
         let params: [Param; 2] = [f.prev_week_start().into(), f.today_start().into()];
-        let rows = w.query(shop, include_str!("sql/refunds.sql"), &params).await?;
+        let rows = w
+            .query(shop, include_str!("sql/refunds.sql"), &params)
+            .await?;
         let (mut this_week, mut last_week, mut full) = (
             std::collections::HashSet::new(),
             std::collections::HashSet::new(),
@@ -90,7 +96,9 @@ impl Refunds {
             }
         }
         let params: [Param; 2] = [f.week_start().into(), f.today_start().into()];
-        let items = w.query(shop, include_str!("sql/refund_items.sql"), &params).await?;
+        let items = w
+            .query(shop, include_str!("sql/refund_items.sql"), &params)
+            .await?;
         let top_items = items
             .iter()
             .map(|row| Ok((row.text("title")?, row.int("units")? as u32)))

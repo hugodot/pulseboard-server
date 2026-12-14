@@ -33,7 +33,11 @@ struct Design {
 }
 
 const DESIGNS: &[Design] = &[
-    Design { file: "01_sales_today", kind: ScreenKind::SalesToday, changed: &[] },
+    Design {
+        file: "01_sales_today",
+        kind: ScreenKind::SalesToday,
+        changed: &[],
+    },
     Design {
         file: "02_late_orders",
         kind: ScreenKind::LateOrders,
@@ -41,7 +45,13 @@ const DESIGNS: &[Design] = &[
         // have. The rows now show how long the orders have waited, and the
         // subtitle states the rule. The oldest order is 6 days old, not 4,
         // so that it agrees with the "over 5 days" row.
-        changed: &[(14, 40, 228, 20), (14, 80, 223, 39), (14, 134, 223, 20), (14, 170, 223, 20), (262, 210, 113, 32)],
+        changed: &[
+            (14, 40, 228, 20),
+            (14, 80, 223, 39),
+            (14, 134, 223, 20),
+            (14, 170, 223, 20),
+            (262, 210, 113, 32),
+        ],
     },
     Design {
         file: "03_where_is_it",
@@ -49,13 +59,22 @@ const DESIGNS: &[Design] = &[
         // "Stuck parcels" needs carrier tracking. It is now "Unanswered".
         changed: &[(282, 80, 105, 58)],
     },
-    Design { file: "04_response", kind: ScreenKind::Response, changed: &[] },
+    Design {
+        file: "04_response",
+        kind: ScreenKind::Response,
+        changed: &[],
+    },
     Design {
         file: "05_returns",
         kind: ScreenKind::Refunds,
         // Return reasons are not in the warehouse. The screen is now about
         // refunds: new title, the most refunded items, and two new labels.
-        changed: &[(14, 8, 260, 52), (14, 80, 243, 179), (282, 80, 105, 14), (282, 140, 105, 14)],
+        changed: &[
+            (14, 8, 260, 52),
+            (14, 80, 243, 179),
+            (282, 80, 105, 14),
+            (282, 140, 105, 14),
+        ],
     },
     Design {
         file: "07_best_sellers",
@@ -83,12 +102,18 @@ fn bit(screen: &[u8; SCREEN_BYTES], x: usize, y: usize) -> bool {
 }
 
 /// Differing pixels outside `changed`, and a coarse map of where they are.
-fn compare(ours: &[u8; SCREEN_BYTES], theirs: &[u8; SCREEN_BYTES], changed: &[Changed]) -> (usize, String) {
+fn compare(
+    ours: &[u8; SCREEN_BYTES],
+    theirs: &[u8; SCREEN_BYTES],
+    changed: &[Changed],
+) -> (usize, String) {
     let mut count = 0;
     let mut cells = std::collections::BTreeMap::new();
     for y in 0..HEIGHT {
         for x in 0..WIDTH {
-            let skipped = changed.iter().any(|&(cx, cy, w, h)| x >= cx && x < cx + w && y >= cy && y < cy + h);
+            let skipped = changed
+                .iter()
+                .any(|&(cx, cy, w, h)| x >= cx && x < cx + w && y >= cy && y < cy + h);
             if !skipped && bit(ours, x, y) != bit(theirs, x, y) {
                 count += 1;
                 *cells.entry((y / 10 * 10, x / 20 * 20)).or_insert(0usize) += 1;
@@ -118,7 +143,11 @@ fn renders_match_their_designs() {
     let mut failures = Vec::new();
     for design in DESIGNS {
         // The designs are all quiet, so thresholds are off here.
-        let canvas = screens::render(&ScreenData::example(design.kind), &Frame::example(), &Thresholds::none());
+        let canvas = screens::render(
+            &ScreenData::example(design.kind),
+            &Frame::example(),
+            &Thresholds::none(),
+        );
         let ours = canvas.into_screen();
         let theirs = load("designs", design.file).expect("design PNG");
         let (count, map) = compare(&ours, &theirs, design.changed);
@@ -139,15 +168,35 @@ fn renders_match_their_designs() {
 /// Every screen and status screen, as approved. Exact.
 fn all_renders() -> Vec<(String, Canvas)> {
     let frame = Frame::example();
-    let store = Frame { store: Some("Tidebreak Outfitters".into()), updated: "14:30".into() };
+    let store = Frame {
+        store: Some("Tidebreak Outfitters".into()),
+        updated: "14:30".into(),
+    };
     let mut out: Vec<(String, Canvas)> = ScreenKind::ALL
         .into_iter()
-        .map(|kind| (file_name(kind), screens::render(&ScreenData::example(kind), &frame, &Thresholds::default())))
+        .map(|kind| {
+            (
+                file_name(kind),
+                screens::render(&ScreenData::example(kind), &frame, &Thresholds::default()),
+            )
+        })
         .collect();
-    out.push(("status_hello".into(), screens::status::hello("Tidebreak Outfitters", &store)));
-    out.push(("status_data_delayed".into(), screens::status::data_delayed("Tuesday 11:05", &store)));
-    out.push(("status_getting_ready".into(), screens::status::getting_ready(&store)));
-    out.push(("status_pairing".into(), screens::status::pairing("K7Q-2MX", "7C:4F:AD:B8:A3:80")));
+    out.push((
+        "status_hello".into(),
+        screens::status::hello("Tidebreak Outfitters", &store),
+    ));
+    out.push((
+        "status_data_delayed".into(),
+        screens::status::data_delayed("Tuesday 11:05", &store),
+    ));
+    out.push((
+        "status_getting_ready".into(),
+        screens::status::getting_ready(&store),
+    ));
+    out.push((
+        "status_pairing".into(),
+        screens::status::pairing("K7Q-2MX", "7C:4F:AD:B8:A3:80"),
+    ));
     out
 }
 
@@ -169,7 +218,9 @@ fn renders_match_the_approved_ones() {
                 let (count, map) = compare(&ours, &approved, &[]);
                 if count > 0 {
                     save("target/renders", &name, &ours);
-                    failures.push(format!("{name}: {count} pixels differ from the approved render\n{map}"));
+                    failures.push(format!(
+                        "{name}: {count} pixels differ from the approved render\n{map}"
+                    ));
                 }
             }
         }

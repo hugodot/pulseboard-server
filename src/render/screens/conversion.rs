@@ -42,14 +42,26 @@ pub fn render(m: &Conversion, f: &Frame) -> Canvas {
     }
     let shown: u32 = m.channels.iter().take(4).map(|c| c.1).sum();
     if m.sessions > shown {
-        let rest = format!("EVERYTHING ELSE: {}", thousands((m.sessions - shown) as i64));
+        let rest = format!(
+            "EVERYTHING ELSE: {}",
+            thousands((m.sessions - shown) as i64)
+        );
         c.text(LEFT, 241, LABEL, &rest, BLACK);
     }
 
     frame::divider(&mut c);
     let last_week = format!("{} last {day}", thousands(m.last_week_sessions as i64));
-    frame::stat(&mut c, 81, "VISITS", &thousands(m.sessions as i64), Some(&last_week));
-    let cart = m.add_to_cart_percent().map(percent1).unwrap_or_else(|| "–".into());
+    frame::stat(
+        &mut c,
+        81,
+        "VISITS",
+        &thousands(m.sessions as i64),
+        Some(&last_week),
+    );
+    let cart = m
+        .add_to_cart_percent()
+        .map(percent1)
+        .unwrap_or_else(|| "–".into());
     frame::stat(&mut c, 141, "ADD TO CART", &cart, None);
     frame::stat(&mut c, 193, "ORDERS", &thousands(m.converted as i64), None);
 

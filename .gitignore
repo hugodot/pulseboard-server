@@ -1,1 +1,12 @@
 /target
+# The server's database, and anything else it writes while running.
+*.db
+*.db-shm
+*.db-wal
+/previews
+# Firmware images for over-the-air updates are copied in, not committed.
+/firmware/*.bin
+# Local environment files hold secrets.
+.env
+.env.*
+factory_records.csv

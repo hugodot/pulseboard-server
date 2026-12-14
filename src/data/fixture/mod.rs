@@ -71,7 +71,12 @@ fn to_row(row: &sqlx::sqlite::SqliteRow, columns: &Arc<HashMap<String, usize>>) 
 }
 
 impl Warehouse for FixtureWarehouse {
-    fn query<'a>(&'a self, shop: &'a Shop, sql: &'a str, params: &'a [Param]) -> BoxFuture<'a, Result<Vec<Row>>> {
+    fn query<'a>(
+        &'a self,
+        shop: &'a Shop,
+        sql: &'a str,
+        params: &'a [Param],
+    ) -> BoxFuture<'a, Result<Vec<Row>>> {
         Box::pin(async move {
             let pool = self.database(shop.timezone).await?;
             let mut query = sqlx::query(sql);
@@ -83,9 +88,14 @@ impl Warehouse for FixtureWarehouse {
                 };
             }
             let rows = query.fetch_all(&pool).await?;
-            let Some(first) = rows.first() else { return Ok(Vec::new()) };
-            let columns: HashMap<String, usize> =
-                first.columns().iter().map(|c| (c.name().to_string(), c.ordinal())).collect();
+            let Some(first) = rows.first() else {
+                return Ok(Vec::new());
+            };
+            let columns: HashMap<String, usize> = first
+                .columns()
+                .iter()
+                .map(|c| (c.name().to_string(), c.ordinal()))
+                .collect();
             let columns = Arc::new(columns);
             rows.iter().map(|r| to_row(r, &columns)).collect()
         })
@@ -128,14 +138,24 @@ mod tests {
         // 14 full days of orders, today's 49, and 2 voided.
         let orders = count(&w, &shop, "SELECT COUNT(*) AS n FROM shopify_fact_orders").await;
         assert_eq!(orders, 590 + 612 + 49 + 2);
-        let units = count(&w, &shop, "SELECT SUM(quantity) AS n FROM shopify_fact_order_line_items").await;
+        let units = count(
+            &w,
+            &shop,
+            "SELECT SUM(quantity) AS n FROM shopify_fact_order_line_items",
+        )
+        .await;
         assert_eq!(units, 639 + 681 + 49 + 2);
         let refunds = count(&w, &shop, "SELECT COUNT(*) AS n FROM shopify_fact_refunds").await;
         assert_eq!(refunds, 42 + 43);
         // 14 full days of tickets, today's 45, and 5 spam or trashed.
         let tickets = count(&w, &shop, "SELECT COUNT(*) AS n FROM gorgias_fact_tickets").await;
         assert_eq!(tickets, 270 + 281 + 45 + 5);
-        let surveys = count(&w, &shop, "SELECT COUNT(*) AS n FROM gorgias_fact_csat_surveys WHERE is_scored").await;
+        let surveys = count(
+            &w,
+            &shop,
+            "SELECT COUNT(*) AS n FROM gorgias_fact_csat_surveys WHERE is_scored",
+        )
+        .await;
         assert_eq!(surveys, 52 + 48);
     }
 

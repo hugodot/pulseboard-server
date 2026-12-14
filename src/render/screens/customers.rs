@@ -25,7 +25,10 @@ pub fn render(m: &Customers, f: &Frame) -> Canvas {
         &Header {
             title: "CUSTOMERS",
             subtitle: "Orders from returning customers",
-            number: &m.share_percent().map(percent0).unwrap_or_else(|| "–".into()),
+            number: &m
+                .share_percent()
+                .map(percent0)
+                .unwrap_or_else(|| "–".into()),
             badge,
             loud: false,
         },
@@ -37,7 +40,13 @@ pub fn render(m: &Customers, f: &Frame) -> Canvas {
     c.hatch(Rect::new(210, 83, 9, 9), 3);
     c.text(222, 81, LABEL, "NEW", BLACK);
 
-    let top = m.per_day.iter().map(|d| d.0 + d.1).max().unwrap_or(0).max(1) as f64;
+    let top = m
+        .per_day
+        .iter()
+        .map(|d| d.0 + d.1)
+        .max()
+        .unwrap_or(0)
+        .max(1) as f64;
     let rows = |n: u32| round_half_even(n as f64 / top * PLOT_H) as i32;
     for (i, x) in WEEK_BAR_X.iter().enumerate() {
         let (returning, new) = m.per_day[i];
@@ -60,7 +69,13 @@ pub fn render(m: &Customers, f: &Frame) -> Canvas {
         &m.returning().to_string(),
         note(m.returning_average_cents()).as_deref(),
     );
-    frame::stat(&mut c, 141, "NEW", &m.new().to_string(), note(m.new_average_cents()).as_deref());
+    frame::stat(
+        &mut c,
+        141,
+        "NEW",
+        &m.new_orders().to_string(),
+        note(m.new_average_cents()).as_deref(),
+    );
     frame::stat(&mut c, 201, "ORDERS", &m.orders().to_string(), None);
 
     frame::footer(&mut c, f);

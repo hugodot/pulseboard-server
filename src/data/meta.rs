@@ -7,7 +7,9 @@
 use chrono::NaiveDate;
 use serde::Deserialize;
 
-use super::ads::{AdAccount, AdNetwork, DaySpend, accounts, parse_amount_cents, sum_by_day, usable};
+use super::ads::{
+    AdAccount, AdNetwork, DaySpend, accounts, parse_amount_cents, sum_by_day, usable,
+};
 use super::warehouse::BoxFuture;
 use crate::config::OAuthApp;
 use crate::db::shops::Shop;
@@ -66,7 +68,11 @@ impl Meta {
     }
 
     pub fn with_urls(http: reqwest::Client, graph_url: String, dialog_url: String) -> Self {
-        Self { http, graph_url, dialog_url }
+        Self {
+            http,
+            graph_url,
+            dialog_url,
+        }
     }
 
     /// Where to send the owner to approve read access to their ad accounts.
@@ -81,7 +87,12 @@ impl Meta {
     }
 
     /// Swap the code from the callback for a long-lived access token.
-    pub async fn exchange_code(&self, app: &OAuthApp, redirect_uri: &str, code: &str) -> Result<String> {
+    pub async fn exchange_code(
+        &self,
+        app: &OAuthApp,
+        redirect_uri: &str,
+        code: &str,
+    ) -> Result<String> {
         let url = format!("{}/oauth/access_token", self.graph_url);
         let short: TokenReply = self
             .get_json(self.http.get(&url).query(&[
@@ -106,7 +117,10 @@ impl Meta {
     /// The ad accounts the token can read.
     pub async fn ad_accounts(&self, token: &str) -> Result<Vec<AdAccount>> {
         let url = format!("{}/me/adaccounts", self.graph_url);
-        let mut request = self.http.get(&url).query(&[("fields", "account_id,name,currency,timezone_name"), ("limit", "200")]);
+        let mut request = self.http.get(&url).query(&[
+            ("fields", "account_id,name,currency,timezone_name"),
+            ("limit", "200"),
+        ]);
         let mut out = Vec::new();
         loop {
             let page: Page<AccountRow> = self.get_json(request.bearer_auth(token)).await?;
@@ -125,9 +139,20 @@ impl Meta {
 
     /// Spend per day for one ad account, both dates included. Meta reports
     /// in the ad account's own time zone and currency.
-    pub async fn account_spend(&self, token: &str, account_id: &str, from: NaiveDate, to: NaiveDate) -> Result<Vec<DaySpend>> {
-        let url = format!("{}/act_{}/insights", self.graph_url, account_id.trim_start_matches("act_"));
-        let range = serde_json::json!({ "since": from.to_string(), "until": to.to_string() }).to_string();
+    pub async fn account_spend(
+        &self,
+        token: &str,
+        account_id: &str,
+        from: NaiveDate,
+        to: NaiveDate,
+    ) -> Result<Vec<DaySpend>> {
+        let url = format!(
+            "{}/act_{}/insights",
+            self.graph_url,
+            account_id.trim_start_matches("act_")
+        );
+        let range =
+            serde_json::json!({ "since": from.to_string(), "until": to.to_string() }).to_string();
         let mut request = self.http.get(&url).query(&[
             ("fields", "spend"),
             ("level", "account"),
@@ -139,9 +164,17 @@ impl Meta {
         loop {
             let page: Page<InsightRow> = self.get_json(request.bearer_auth(token)).await?;
             for row in page.data {
-                let day = NaiveDate::parse_from_str(&row.date_start, "%Y-%m-%d")
-                    .map_err(|_| Error::Upstream(format!("Meta sent a date it should not: {}", row.date_start)))?;
-                let cents = row.spend.as_deref().and_then(parse_amount_cents).unwrap_or(0);
+                let day = NaiveDate::parse_from_str(&row.date_start, "%Y-%m-%d").map_err(|_| {
+                    Error::Upstream(format!(
+                        "Meta sent a date it should not: {}",
+                        row.date_start
+                    ))
+                })?;
+                let cents = row
+                    .spend
+                    .as_deref()
+                    .and_then(parse_amount_cents)
+                    .unwrap_or(0);
                 out.push(DaySpend { day, cents });
             }
             match page.paging.and_then(|p| p.next) {
@@ -153,16 +186,22 @@ impl Meta {
 
     /// A "next page" link is only followed if it stays on the API's host.
     fn same_host(&self, next: &str) -> Result<reqwest::Url> {
-        let next = reqwest::Url::parse(next).map_err(|_| Error::Upstream("Meta sent a bad paging link".into()))?;
+        let next = reqwest::Url::parse(next)
+            .map_err(|_| Error::Upstream("Meta sent a bad paging link".into()))?;
         let ours = reqwest::Url::parse(&self.graph_url).expect("valid graph URL");
         if next.host_str() == ours.host_str() && next.scheme() == ours.scheme() {
             Ok(next)
         } else {
-            Err(Error::Upstream("Meta's paging link points somewhere else".into()))
+            Err(Error::Upstream(
+                "Meta's paging link points somewhere else".into(),
+            ))
         }
     }
 
-    async fn get_json<T: serde::de::DeserializeOwned>(&self, request: reqwest::RequestBuilder) -> Result<T> {
+    async fn get_json<T: serde::de::DeserializeOwned>(
+        &self,
+        request: reqwest::RequestBuilder,
+    ) -> Result<T> {
         let response = request.send().await?;
         let status = response.status();
         let body = response.text().await?;
@@ -171,9 +210,12 @@ impl Meta {
         // arrive with any status.
         if !status.is_success() || parsed.get("error").is_some() {
             let message = parsed["error"]["message"].as_str().unwrap_or("no detail");
-            return Err(Error::Upstream(format!("Meta answered {status}: {message}")));
+            return Err(Error::Upstream(format!(
+                "Meta answered {status}: {message}"
+            )));
         }
-        serde_json::from_value(parsed).map_err(|e| Error::Upstream(format!("Meta sent something unexpected: {e}")))
+        serde_json::from_value(parsed)
+            .map_err(|e| Error::Upstream(format!("Meta sent something unexpected: {e}")))
     }
 }
 

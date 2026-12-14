@@ -17,7 +17,8 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use crate::error::Result;
 
 /// Each migration runs once, in order. Add new files; never edit old ones.
-const MIGRATIONS: &[(&str, &str)] = &[("0001_init", include_str!("../../migrations/0001_init.sql"))];
+const MIGRATIONS: &[(&str, &str)] =
+    &[("0001_init", include_str!("../../migrations/0001_init.sql"))];
 
 /// Open (and create) the database at `path`. `:memory:` gives a private
 /// in-memory database, used by tests.
@@ -39,7 +40,10 @@ pub async fn open(path: &str) -> Result<SqlitePool> {
             .journal_mode(SqliteJournalMode::Wal)
             .foreign_keys(true)
             .busy_timeout(Duration::from_secs(10));
-        SqlitePoolOptions::new().max_connections(8).connect_with(options).await?
+        SqlitePoolOptions::new()
+            .max_connections(8)
+            .connect_with(options)
+            .await?
     };
     migrate(&pool).await?;
     Ok(pool)
@@ -50,10 +54,11 @@ async fn migrate(pool: &SqlitePool) -> Result<()> {
         .execute(pool)
         .await?;
     for (name, sql) in MIGRATIONS {
-        let done: Option<(String,)> = sqlx::query_as("SELECT name FROM schema_migrations WHERE name = ?")
-            .bind(name)
-            .fetch_optional(pool)
-            .await?;
+        let done: Option<(String,)> =
+            sqlx::query_as("SELECT name FROM schema_migrations WHERE name = ?")
+                .bind(name)
+                .fetch_optional(pool)
+                .await?;
         if done.is_some() {
             continue;
         }
@@ -76,7 +81,9 @@ pub fn ts(at: DateTime<Utc>) -> String {
 }
 
 pub fn parse_ts(text: &str) -> Option<DateTime<Utc>> {
-    DateTime::parse_from_rfc3339(text).ok().map(|t| t.with_timezone(&Utc))
+    DateTime::parse_from_rfc3339(text)
+        .ok()
+        .map(|t| t.with_timezone(&Utc))
 }
 
 #[cfg(test)]
