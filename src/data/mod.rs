@@ -6,5 +6,10 @@
 //! - `ads`, `meta`, `google_ads`: daily ad spend.
 //! - `shopify`: store sessions, from ShopifyQL.
 
+pub mod ads;
+pub mod example;
 pub mod fixture;
+pub mod google_ads;
+pub mod meta;
+pub mod shopify;
 pub mod warehouse;

@@ -55,8 +55,6 @@ pub struct Config {
     pub meta: Option<OAuthApp>,
     pub google: Option<OAuthApp>,
     pub shopify: Option<OAuthApp>,
-    /// `GOOGLE_ADS_DEVELOPER_TOKEN`, sent with every Google Ads call.
-    pub google_developer_token: Option<String>,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -103,7 +101,6 @@ impl Config {
             meta: oauth_app("META_APP_ID", "META_APP_SECRET"),
             google: oauth_app("GOOGLE_ADS_CLIENT_ID", "GOOGLE_ADS_CLIENT_SECRET"),
             shopify: oauth_app("SHOPIFY_API_KEY", "SHOPIFY_API_SECRET"),
-            google_developer_token: var("GOOGLE_ADS_DEVELOPER_TOKEN"),
         })
     }
 
@@ -124,7 +121,6 @@ impl Config {
             meta: None,
             google: None,
             shopify: None,
-            google_developer_token: None,
         }
     }
 }
