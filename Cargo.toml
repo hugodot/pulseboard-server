@@ -9,7 +9,7 @@ edition = "2024"
 # Storage and upstream HTTP (sqlx, reqwest) are added when those seams are wired
 # to real backends — see the TODOs in devices/repo.rs and data/.
 [dependencies]
-axum = "0.8"
+axum = { version = "0.8", features = ["form", "query"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
 tower-http = { version = "0.6", features = ["trace"] }
 tracing = "0.1"
@@ -19,3 +19,8 @@ serde_json = "1"
 sha2 = "0.10"
 rand = "0.8"
 png = "0.18"
+chrono-tz = "0.10.4"
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std", "serde"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite"] }
+aes-gcm = "0.10"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
