@@ -1,0 +1,103 @@
+//! Storage: one SQLite file, opened once and shared.
+//!
+//! The functions in the submodules are the only place SQL for the server's
+//! own tables is written. (The warehouse's SQL lives with the metrics.)
+
+pub mod devices;
+pub mod shops;
+pub mod store;
+
+use std::str::FromStr;
+use std::time::Duration;
+
+use chrono::{DateTime, SecondsFormat, Utc};
+use sqlx::SqlitePool;
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
+
+use crate::error::Result;
+
+/// Each migration runs once, in order. Add new files; never edit old ones.
+const MIGRATIONS: &[(&str, &str)] = &[("0001_init", include_str!("../../migrations/0001_init.sql"))];
+
+/// Open (and create) the database at `path`. `:memory:` gives a private
+/// in-memory database, used by tests.
+pub async fn open(path: &str) -> Result<SqlitePool> {
+    let pool = if path == ":memory:" {
+        let options = SqliteConnectOptions::from_str("sqlite::memory:")?.foreign_keys(true);
+        // One connection that never closes, or the database would vanish.
+        SqlitePoolOptions::new()
+            .max_connections(1)
+            .min_connections(1)
+            .idle_timeout(None)
+            .max_lifetime(None)
+            .connect_with(options)
+            .await?
+    } else {
+        let options = SqliteConnectOptions::new()
+            .filename(path)
+            .create_if_missing(true)
+            .journal_mode(SqliteJournalMode::Wal)
+            .foreign_keys(true)
+            .busy_timeout(Duration::from_secs(10));
+        SqlitePoolOptions::new().max_connections(8).connect_with(options).await?
+    };
+    migrate(&pool).await?;
+    Ok(pool)
+}
+
+async fn migrate(pool: &SqlitePool) -> Result<()> {
+    sqlx::query("CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)")
+        .execute(pool)
+        .await?;
+    for (name, sql) in MIGRATIONS {
+        let done: Option<(String,)> = sqlx::query_as("SELECT name FROM schema_migrations WHERE name = ?")
+            .bind(name)
+            .fetch_optional(pool)
+            .await?;
+        if done.is_some() {
+            continue;
+        }
+        let mut tx = pool.begin().await?;
+        sqlx::raw_sql(sql).execute(&mut *tx).await?;
+        sqlx::query("INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)")
+            .bind(name)
+            .bind(ts(Utc::now()))
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        tracing::info!(migration = name, "applied database migration");
+    }
+    Ok(())
+}
+
+/// A time as stored: `2026-12-09T03:30:00Z`.
+pub fn ts(at: DateTime<Utc>) -> String {
+    at.to_rfc3339_opts(SecondsFormat::Secs, true)
+}
+
+pub fn parse_ts(text: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(text).ok().map(|t| t.with_timezone(&Utc))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn opens_and_migrates_once() {
+        let pool = open(":memory:").await.unwrap();
+        migrate(&pool).await.unwrap();
+        let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM schema_migrations")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(count, MIGRATIONS.len() as i64);
+    }
+
+    #[test]
+    fn times_round_trip() {
+        let at = parse_ts("2026-12-09T03:30:00Z").unwrap();
+        assert_eq!(ts(at), "2026-12-09T03:30:00Z");
+        assert!(parse_ts("yesterday").is_none());
+    }
+}
