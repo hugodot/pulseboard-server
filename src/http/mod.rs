@@ -32,10 +32,6 @@ pub async fn connectiontest(State(state): State<AppState>) -> StatusCode {
     StatusCode::OK
 }
 
-pub async fn root(State(state): State<AppState>) -> &'static str {
-    if state.connected.load(Ordering::Relaxed) {
-        "true"
-    } else {
-        "false"
-    }
+pub async fn root(State(state): State<AppState>) -> String {
+    state.devices.mac_addresses().join("\n")
 }

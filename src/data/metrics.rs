@@ -28,7 +28,7 @@ impl Metrics {
             updated_label: "DEMO DATA".into(),
         }
     }
-
+    
     /// Revenue formatted for the panel, e.g. `$1,842`. Whole units only — the
     /// 5× font is for the headline number, not cents.
     pub fn revenue_today_label(&self) -> String {

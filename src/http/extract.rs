@@ -5,8 +5,8 @@
 //! `Authorization: Bearer`, `If-None-Match`, and the battery/Wi-Fi telemetry
 //! (`X-Battery-Mv`, `X-Battery-Percent`, `X-Charging`, `X-Wifi-Rssi`).
 //!
-//! `X-Wake-Reason` is ignored for now: every wake-up gets the same screen,
-//! whichever button (if any) caused it.
+//! `X-Wake-Reason` matters in one case: `button_next` (DOWN pressed) asks for
+//! the next screen. Every other reason gets the screen the device is on.
 
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
@@ -20,6 +20,8 @@ pub struct DeviceHeaders {
     pub firmware: Option<String>,
     pub bearer: Option<String>,
     pub if_none_match: Option<String>,
+    /// DOWN was pressed (`X-Wake-Reason: button_next`): show the next screen.
+    pub next_screen: bool,
     pub telemetry: Telemetry,
 }
 
@@ -51,6 +53,7 @@ impl<S: Send + Sync> FromRequestParts<S> for DeviceHeaders {
             firmware: get("x-firmware-version").map(str::to_string),
             bearer,
             if_none_match: get("if-none-match").map(str::to_string),
+            next_screen: get("x-wake-reason") == Some("button_next"),
             telemetry,
         })
     }

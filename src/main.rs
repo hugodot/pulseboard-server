@@ -29,9 +29,8 @@ async fn main() {
     let state = state::AppState::new(config);
     let app = http::router(state);
 
-    let listener = tokio::net::TcpListener::bind(addr)
-        .await
-        .expect("bind listener");
+    let listener = tokio::net::TcpListener::bind(addr).await.expect("bind listener");
+    
     tracing::info!(%addr, "pulseboard server listening");
 
     axum::serve(listener, app)

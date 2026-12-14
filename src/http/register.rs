@@ -24,10 +24,7 @@ pub struct RegisterResponse {
     pub device_token: String,
 }
 
-pub async fn register(
-    State(state): State<AppState>,
-    Json(req): Json<RegisterRequest>,
-) -> AppResult<Json<RegisterResponse>> {
+pub async fn register(State(state): State<AppState>,Json(req): Json<RegisterRequest>) -> AppResult<Json<RegisterResponse>> {
     if !state.config.allow_registration {
         return Err(AppError::NotFound);
     }

@@ -43,22 +43,31 @@ pub async fn screen(State(state): State<AppState>, headers: DeviceHeaders) -> Ap
         _ => (None, None),
     };
 
-    // 4. Select and render. For now every device gets the first designed
-    //    screen (a PNG in render/screens); the drawn view is only the fallback.
+    // 4. Pick the designed screen (a PNG in render/screens). DOWN moves the
+    //    device on to the next one; any other wake-up keeps the current one.
+    let screen_index = if headers.next_screen {
+        state
+            .devices
+            .advance_screen(&token_hash, screens::image_count())
+    } else {
+        device.screen_index
+    };
+
+    // 5. Load it. The drawn view is only the fallback.
     let view = selector::select(&device.state, &device.mac, metrics);
-    let bytes = screens::first_image().unwrap_or_else(|e| {
+    let bytes = screens::image(screen_index).unwrap_or_else(|e| {
         tracing::warn!(error = %e, "no designed screen, sending the drawn one");
         render::render(&view).to_vec()
     });
     let etag = etag::of(&bytes);
     let refresh_seconds = refresh::seconds_for(shop.as_deref(), state.config.default_refresh_seconds);
 
-    // 5. If the panel already shows this exact image, say so — no flash.
+    // 6. If the panel already shows this exact image, say so — no flash.
     if etag::matches(headers.if_none_match.as_deref(), &etag) {
         return build_304(&etag, refresh_seconds);
     }
 
-    // 6. Ship the screen. Sized body ⇒ Content-Length, no chunked encoding.
+    // 7. Ship the screen. Sized body ⇒ Content-Length, no chunked encoding.
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "application/octet-stream")

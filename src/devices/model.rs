@@ -23,6 +23,8 @@ pub struct Device {
     pub state: DeviceState,
     /// Last reported telemetry, for dashboards/ops. Not read by the device.
     pub last_seen: Option<Telemetry>,
+    /// Which designed screen the device is on. The DOWN button moves it on.
+    pub screen_index: usize,
 }
 
 impl Device {
@@ -32,6 +34,7 @@ impl Device {
             token_hash,
             state,
             last_seen: None,
+            screen_index: 0,
         }
     }
 }

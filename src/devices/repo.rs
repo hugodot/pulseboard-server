@@ -47,12 +47,29 @@ impl DeviceStore {
         plaintext
     }
 
+    /// Move a device on to its next screen, wrapping after the last one.
+    /// Returns the new index. A missing device or an empty set gives 0.
+    pub fn advance_screen(&self, token_hash: &str, screen_count: usize) -> usize {
+        match self.inner.lock().unwrap().get_mut(token_hash) {
+            Some(device) if screen_count > 0 => {
+                device.screen_index = (device.screen_index + 1) % screen_count;
+                device.screen_index
+            }
+            _ => 0,
+        }
+    }
+
     /// Record the latest telemetry for a device. Best-effort; a missing device
     /// is a no-op.
     pub fn record_telemetry(&self, token_hash: &str, telemetry: Telemetry) {
         if let Some(device) = self.inner.lock().unwrap().get_mut(token_hash) {
             device.last_seen = Some(telemetry);
         }
+    }
+
+    pub fn mac_addresses(&self) -> Vec<String> {
+        let devices = self.inner.lock().unwrap();
+        devices.values().map(|d| d.mac.clone()).collect()
     }
 }
 
