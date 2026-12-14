@@ -38,6 +38,7 @@ Settings and checks
   status                                 every device: last check-in, battery, data
   render-previews [--shop <domain>] [--out <folder>]
                                          write every screen as a PNG (default folder: previews)
+  backup <file>                          copy the database to a new file, safely, while the server runs
 
 Configuration is read from the environment. See README.md.
 ";
@@ -352,6 +353,24 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
             say!(
                 "Wrote {} files to {folder}/, including contact_sheet.png.",
                 files.len()
+            );
+        }
+
+        ("backup", _) => {
+            let path = need(&args, 1, "the file to write the backup to")?;
+            if Path::new(path).exists() {
+                return Err(invalid(format!(
+                    "{path} already exists. Backups never overwrite a file"
+                )));
+            }
+            // SQLite writes a consistent copy even while the server is busy.
+            sqlx::query("VACUUM INTO ?")
+                .bind(path)
+                .execute(&state.db)
+                .await?;
+            let size = std::fs::metadata(path)?.len();
+            say!(
+                "Wrote {path} ({size} bytes). It holds encrypted credentials: keep it as safe as the master key."
             );
         }
 

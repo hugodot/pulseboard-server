@@ -9,6 +9,9 @@ use std::path::PathBuf;
 use crate::crypto::MasterKey;
 use crate::error::{Error, Result};
 
+/// The shop development units are linked to unless told otherwise.
+pub const EXAMPLE_SHOP: &str = "example-store.myshopify.com";
+
 /// An OAuth app's id and secret.
 #[derive(Clone)]
 pub struct OAuthApp {
@@ -46,8 +49,11 @@ pub struct Config {
     /// `PULSEBOARD_FIRMWARE_DIR`: folder of firmware app images for
     /// over-the-air updates, default `firmware`.
     pub firmware_dir: PathBuf,
-    /// `PULSEBOARD_DEV_SHOP`: link every newly registered development unit
-    /// to this shop's domain, so a bench device needs no extra step.
+    /// `PULSEBOARD_DEV_SHOP`: the shop a development unit is linked to when
+    /// it registers, so a bench device shows screens with no extra step.
+    /// Unset, that is a built-in example shop ([`EXAMPLE_SHOP`]), made on
+    /// first use. Set to a shop's domain to use that shop, or to `none` to
+    /// leave new units unlinked (they then show a pair code).
     pub dev_shop: Option<String>,
     /// OAuth apps: `META_APP_ID` / `META_APP_SECRET`,
     /// `GOOGLE_ADS_CLIENT_ID` / `GOOGLE_ADS_CLIENT_SECRET`,
@@ -109,7 +115,11 @@ impl Config {
             firmware_dir: var("PULSEBOARD_FIRMWARE_DIR")
                 .unwrap_or_else(|| "firmware".into())
                 .into(),
-            dev_shop: var("PULSEBOARD_DEV_SHOP"),
+            dev_shop: match var("PULSEBOARD_DEV_SHOP") {
+                None => Some(EXAMPLE_SHOP.to_string()),
+                Some(v) if v.eq_ignore_ascii_case("none") => None,
+                Some(v) => Some(v),
+            },
             meta: oauth_app("META_APP_ID", "META_APP_SECRET"),
             google: oauth_app("GOOGLE_ADS_CLIENT_ID", "GOOGLE_ADS_CLIENT_SECRET"),
             shopify: oauth_app("SHOPIFY_API_KEY", "SHOPIFY_API_SECRET"),

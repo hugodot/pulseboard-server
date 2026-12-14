@@ -1,0 +1,8 @@
+# HTTPS in front of the Pulseboard server on your own machine. See DEPLOY.md.
+# Caddy gets and renews the certificate itself. The device firmware trusts
+# the usual public certificate authorities, so nothing else is needed.
+
+api.pulseboard.example {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8080
+}

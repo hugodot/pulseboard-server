@@ -1,0 +1,13 @@
+target
+.git
+*.db
+*.db-shm
+*.db-wal
+previews
+firmware
+.env
+.env.*
+factory_records.csv
+tests
+assets
+tools

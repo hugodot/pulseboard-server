@@ -485,6 +485,64 @@ async fn registration_can_be_switched_off_and_a_dev_shop_links_at_once() {
 }
 
 #[tokio::test]
+async fn with_nothing_set_up_a_development_unit_shows_the_example_store() {
+    // `cargo run` with no shops and no settings: the bench case.
+    let mut config = Config::for_tests();
+    config.dev_shop = Some(pulseboardserver::config::EXAMPLE_SHOP.into());
+    let server = Server::start(config, true).await;
+    let reply: serde_json::Value = server
+        .http
+        .post(format!("{}/devices/register", server.base))
+        .json(&serde_json::json!({ "mac": MAC, "model": "zectrix-note4", "firmware": "0.2.0" }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let token = reply["device_token"].as_str().unwrap();
+
+    let example = shops::require(&server.state.db, pulseboardserver::config::EXAMPLE_SHOP)
+        .await
+        .unwrap();
+    assert_eq!(example.name, "Example Store");
+    assert!(
+        !shops::settings(&server.state.db, example.id)
+            .await
+            .unwrap()
+            .quiet_hours
+    );
+
+    // Hello first, then the example screens, live-rendered.
+    let r = server.wake(token, "boot", None, "0.2.0").await;
+    assert_eq!(header(&r, "x-refresh-seconds"), "60");
+    let r = server.wake(token, "timer", None, "0.2.0").await;
+    let late = pulseboardserver::render::screens::render(
+        &ScreenData::example(ScreenKind::LateOrders),
+        &Frame::example(),
+        &Settings::default().thresholds,
+    );
+    assert_eq!(
+        r.bytes().await.unwrap().to_vec(),
+        late.into_screen().to_vec()
+    );
+    // Even at ten at night it keeps the normal ten minutes.
+    server.clock.set(at("2026-12-09T22:00:00Z"));
+    let r = server.wake(token, "timer", None, "0.2.0").await;
+    assert_eq!(header(&r, "x-refresh-seconds"), "600");
+
+    // A second unit joins the same shop; it is not made twice.
+    server
+        .http
+        .post(format!("{}/devices/register", server.base))
+        .json(&serde_json::json!({ "mac": "AA:BB:CC:DD:EE:02" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(shops::list(&server.state.db).await.unwrap().len(), 2);
+}
+
+#[tokio::test]
 async fn the_owner_changes_settings_and_the_next_screen_shows_them() {
     let server = Server::start(Config::for_tests(), false).await;
     server.import_factory_unit().await;

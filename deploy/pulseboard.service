@@ -1,0 +1,25 @@
+# systemd unit for the Pulseboard server on your own machine. See DEPLOY.md.
+[Unit]
+Description=Pulseboard server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pulseboard
+Group=pulseboard
+WorkingDirectory=/var/lib/pulseboard
+# The master key, admin token and OAuth app secrets. Mode 600, owned by root.
+EnvironmentFile=/etc/pulseboard/env
+Environment=PULSEBOARD_BIND=127.0.0.1:8080
+Environment=PULSEBOARD_DB=/var/lib/pulseboard/pulseboard.db
+Environment=PULSEBOARD_FIRMWARE_DIR=/var/lib/pulseboard/firmware
+Environment=PULSEBOARD_ALLOW_REGISTRATION=0
+ExecStart=/usr/local/bin/pulseboardserver
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pulseboard
+
+[Install]
+WantedBy=multi-user.target

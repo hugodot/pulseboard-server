@@ -1,0 +1,148 @@
+# Onboarding a shop
+
+One page: what we do before a box ships, what the owner does, and what goes
+on the card in the box.
+
+The owner should open the box, enter their Wi-Fi password, and see their own
+store's numbers. No app, no account, no codes.
+
+## Our side, before a unit ships
+
+Commands are run where the server runs (see DEPLOY.md), except step 2, which
+is run at the bench with the device plugged in.
+
+- [ ] **1. Add the shop.** Use its Shopify domain, the name it trades under,
+      its own time zone and its currency.
+
+      ```bash
+      pulseboardserver shop add tidebreak-outfitters.myshopify.com \
+          --name "Tidebreak Outfitters" --timezone America/New_York --currency USD
+      ```
+
+      The name is printed on every screen's footer, so a box sent to the
+      wrong shop is obvious. The time zone decides what "today" means.
+
+- [ ] **2. Provision each unit.** In the firmware project, once per device:
+
+      ```bash
+      python3 tools/provision.py --port /dev/cu.usbmodem101 \
+          --server https://api.pulseboard.example \
+          --shop tidebreak-outfitters.myshopify.com
+      ```
+
+      It refuses any firmware image that is not a release build. When it
+      finishes, the device draws "Hello from Pulseboard" and switches off.
+      A line is added to `factory_records.csv`.
+
+- [ ] **3. Import the records.** Copy `factory_records.csv` to the server and:
+
+      ```bash
+      pulseboardserver import-factory factory_records.csv
+      ```
+
+      It reports how many units were added. Running it again changes nothing.
+      Then delete the copy on the server. The file holds live device tokens:
+      keep the original somewhere safe, or destroy it.
+
+- [ ] **4. Look at the screens before boxing.**
+
+      ```bash
+      pulseboardserver render-previews --shop tidebreak-outfitters.myshopify.com --out previews
+      ```
+
+      Open `previews/contact_sheet.png`. Check the store name in the footer
+      and that the numbers look like this shop's.
+
+      *For now every shop shows example data, marked EXAMPLE DATA in the
+      footer, until the warehouse connection is built.*
+
+- [ ] **5. Make the settings link** and keep it for the welcome email:
+
+      ```bash
+      pulseboardserver settings-link tidebreak-outfitters.myshopify.com
+      ```
+
+- [ ] **6. Box it** with the card below, a USB-C cable, and the stand.
+
+- [ ] **7. After it arrives,** check `/admin`. The unit should have checked in
+      within a day of delivery. A unit silent for over 2 hours, or under 20%
+      battery, is flagged there.
+
+If a unit breaks, provision a new one for the same shop, import it, then:
+
+```bash
+pulseboardserver device swap <old device ID> <new device ID>
+```
+
+The new unit takes over where the old one was. The old one stops working.
+
+## The owner's side
+
+Nothing is required beyond Wi-Fi. The settings link is optional. We send it
+by email after the box arrives:
+
+> Your Pulseboard is set up for Tidebreak Outfitters. If you want to change
+> which screens it shows, or connect your ad accounts, use this link. Keep it
+> to yourself: anyone with the link can change your settings.
+>
+> https://api.pulseboard.example/s/…
+
+On that page the owner can:
+
+- choose which screens show, and in what order
+- set their handling time (after how many days a paid order counts as late)
+- tick the Gorgias tags their team uses for "where is my order?" tickets
+- set quiet hours, when the screen stops updating overnight
+- set the limits past which a screen turns its header black
+- set their ad return target
+- connect Meta Ads and Google Ads (for the Ad return screen) and Shopify
+  (for the Conversion screen)
+- see each screen as it looks right now
+
+A change shows on the device at its next update, within about ten minutes.
+
+If a link leaks, revoke it and send a new one:
+
+```bash
+pulseboardserver settings-link tidebreak-outfitters.myshopify.com --revoke
+pulseboardserver settings-link tidebreak-outfitters.myshopify.com
+```
+
+## The card in the box
+
+Print on one side of an A6 card.
+
+> **Your Pulseboard**
+>
+> **In the box:** the Pulseboard, a stand, a USB-C cable.
+>
+> **To start**
+> 1. Press the power button on the side.
+> 2. On your phone, join the Wi-Fi network called **Pulseboard-XXXX**. A page
+>    opens by itself.
+> 3. Pick your shop's Wi-Fi and type its password.
+>
+> That's it. Your store's numbers appear within a minute.
+>
+> **Wi-Fi:** Pulseboard uses 2.4 GHz Wi-Fi. Most routers offer it under the
+> same name as their faster network. If yours has a separate "5G" network,
+> choose the other one.
+>
+> **Buttons**
+> - **DOWN:** show the next screen. Hold for 3 seconds to switch off.
+> - **OK:** update now. Hold for 5 seconds to change Wi-Fi.
+>
+> **"Updated" time:** the bottom right corner shows when the numbers were
+> last worked out. They refresh about every ten minutes during the day, and
+> rest overnight to save the battery.
+>
+> **Battery:** a charge lasts about a month. Plug in the USB-C cable when the
+> screen says "Please charge me". It works while charging.
+>
+> **Need a hand?** Write to **support@pulseboard.example** and tell us the
+> name on the bottom left of the screen.
+>
+> **Not for you?** Send it back within 30 days for a full refund.
+
+The support address is a placeholder, like the domain. The battery line is
+our estimate: change it once the sleep current has been measured.
