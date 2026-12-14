@@ -41,21 +41,56 @@ yet". Everything else keeps working.
 
 ## Fly.io
 
+Fly is connected to the GitHub repo. It made the app `pulseboard-server` in
+region `iad` on 14 Dec 2026 and deploys the `main` branch. Expect a push to
+`main` to start a deploy.
+
+### What is there now: a trial setup
+
+`fly.toml` as committed uses the settings Fly generated: **no volume, and the
+machine stops when idle.** It costs almost nothing.
+
+The database is inside the machine, so every stop and every deploy empties
+it: shops, devices and settings links are gone. That is fine for checking
+that the server builds and answers:
+
+```bash
+curl https://pulseboard-server.fly.dev/healthz   # -> ok
+```
+
+It is not fine for a device. A unit would lose its link the first time the
+machine went to sleep. No secrets are set either, so there is no `/admin`
+and no account can be connected.
+
+### Before a device depends on it
+
 ```bash
 brew install flyctl
 fly auth login
 cd source/pulseboardserver
 ```
 
-1. Pick an app name and region. Edit `app`, `primary_region` and
-   `PULSEBOARD_PUBLIC_URL` in `fly.toml`.
-
-2. Create the app and its volume (1 GB is plenty):
+1. Create the volume (1 GB is plenty). This is the step that costs money,
+   with the next one: a few dollars a month together.
 
    ```bash
-   fly apps create pulseboard-example
-   fly volumes create pulseboard_data --size 1 --region syd
+   fly volumes create pulseboard_data --size 1 --region iad -a pulseboard-server
    ```
+
+2. In `fly.toml`, mount it and keep the machine up. The server refreshes
+   numbers in the background, so it must not sleep.
+
+   ```toml
+   [mounts]
+     source = "pulseboard_data"
+     destination = "/data"
+
+   [http_service]
+     auto_stop_machines = "off"
+     min_machines_running = 1
+   ```
+
+   One volume, one machine: SQLite is a single file and must not be shared.
 
 3. Set the secrets. They go straight into Fly's secret store:
 
@@ -69,10 +104,10 @@ cd source/pulseboardserver
    show them again. Add the Shopify app's key and secret the same way when
    you have them.
 
-4. Deploy, then point the domain at it:
+4. Deploy (push to `main`, or `fly deploy`). To use your own domain, set
+   `PULSEBOARD_PUBLIC_URL` in `fly.toml` to it, then:
 
    ```bash
-   fly deploy
    fly certs add api.pulseboard.example
    fly certs show api.pulseboard.example     # shows the DNS records to add
    curl https://api.pulseboard.example/healthz   # -> ok
@@ -94,6 +129,9 @@ cd source/pulseboardserver
    ```
 
 ### Backups on Fly
+
+This needs the volume from the steps above. Until then there is nothing to
+back up.
 
 Fly takes a snapshot of the volume every day and keeps it for 5 days
 (`fly volumes snapshots list <volume id>`). That covers a lost machine.
