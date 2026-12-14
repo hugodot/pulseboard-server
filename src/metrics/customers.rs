@@ -2,6 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::data::warehouse::{Param, Warehouse};
+use crate::db::shops::Shop;
+use crate::error::Result;
+use crate::metrics::TimeFrame;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Customers {
     /// `(returning, new)` orders per day for seven complete days, oldest
@@ -70,5 +75,43 @@ impl Customers {
             prev_orders: 590,
             currency: "USD".into(),
         }
+    }
+}
+
+impl Customers {
+    pub async fn compute(w: &dyn Warehouse, shop: &Shop, f: &TimeFrame) -> Result<Self> {
+        let params: [Param; 2] = [f.prev_week_start().into(), f.today_start().into()];
+        let rows = w.query(shop, include_str!("sql/customers.sql"), &params).await?;
+        let mut m = Customers {
+            per_day: [(0, 0); 7],
+            first_weekday: f.weekday_of(-7),
+            returning_sales_cents: 0,
+            new_sales_cents: 0,
+            prev_returning: 0,
+            prev_orders: 0,
+            currency: shop.currency.clone(),
+        };
+        for row in &rows {
+            let returning = row.flag("is_returning")?;
+            let cents = row.cents("total_price")?;
+            match f.day_offset(row.time("processed_at")?) {
+                day @ -7..=-1 => {
+                    let slot = &mut m.per_day[(day + 7) as usize];
+                    if returning {
+                        slot.0 += 1;
+                        m.returning_sales_cents += cents;
+                    } else {
+                        slot.1 += 1;
+                        m.new_sales_cents += cents;
+                    }
+                }
+                -14..=-8 => {
+                    m.prev_orders += 1;
+                    m.prev_returning += returning as u32;
+                }
+                _ => {}
+            }
+        }
+        Ok(m)
     }
 }

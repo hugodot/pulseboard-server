@@ -2,6 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::data::warehouse::{Param, Warehouse};
+use crate::db::shops::Shop;
+use crate::error::Result;
+use crate::metrics::TimeFrame;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SalesToday {
     /// Sales so far today, in cents. Sales are order totals, so they include
@@ -80,6 +85,51 @@ impl SalesToday {
             weekday: 2,
             currency: "USD".into(),
         }
+    }
+}
+
+impl SalesToday {
+    pub async fn compute(w: &dyn Warehouse, shop: &Shop, f: &TimeFrame) -> Result<Self> {
+        let last_week_now = f.same_time_days_ago(7);
+        let params: [Param; 4] = [f.today_start().into(), f.now.into(), f.day_start(-7).into(), f.day_start(-6).into()];
+        let rows = w.query(shop, include_str!("sql/sales_today.sql"), &params).await?;
+
+        let mut m = SalesToday {
+            sales_cents: 0,
+            orders: 0,
+            last_week_to_now_cents: 0,
+            last_week_to_now_orders: 0,
+            last_week_total_cents: 0,
+            today_by_hour_cents: Vec::new(),
+            last_week_by_hour_cents: Vec::new(),
+            now_hour: f.now_hour(),
+            weekday: f.weekday(),
+            currency: shop.currency.clone(),
+        };
+        let (mut today, mut last_week) = ([0i64; 24], [0i64; 24]);
+        for row in &rows {
+            let (at, cents) = (row.time("processed_at")?, row.cents("total_price")?);
+            let hour = f.hour_of(at) as usize;
+            if at >= f.today_start() {
+                m.sales_cents += cents;
+                m.orders += 1;
+                today[hour] += cents;
+            } else {
+                m.last_week_total_cents += cents;
+                last_week[hour] += cents;
+                if at < last_week_now {
+                    m.last_week_to_now_cents += cents;
+                    m.last_week_to_now_orders += 1;
+                }
+            }
+        }
+        let running = |by_hour: &[i64; 24], hours: usize| -> Vec<i64> {
+            by_hour.iter().take(hours).scan(0, |sum, c| { *sum += c; Some(*sum) }).collect()
+        };
+        // Today only has complete hours up to now; the part-hour is the total.
+        m.today_by_hour_cents = running(&today, m.now_hour.floor() as usize);
+        m.last_week_by_hour_cents = running(&last_week, 24);
+        Ok(m)
     }
 }
 

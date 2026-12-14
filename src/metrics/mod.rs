@@ -10,15 +10,18 @@
 
 pub mod ad_return;
 pub mod best_sellers;
+pub mod compute;
 pub mod conversion;
 pub mod customers;
 pub mod format;
 pub mod late_orders;
+pub mod orders;
 pub mod refunds;
 pub mod response;
 pub mod sales_today;
 pub mod satisfaction;
 pub mod this_week;
+pub mod time;
 pub mod topics;
 pub mod where_is_it;
 
@@ -32,6 +35,7 @@ pub use response::Response;
 pub use sales_today::SalesToday;
 pub use satisfaction::Satisfaction;
 pub use this_week::ThisWeek;
+pub use time::TimeFrame;
 pub use topics::Topics;
 pub use where_is_it::WhereIsIt;
 

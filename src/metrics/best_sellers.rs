@@ -2,6 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::data::warehouse::{Param, Warehouse};
+use crate::db::shops::Shop;
+use crate::error::Result;
+use crate::metrics::TimeFrame;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Seller {
     pub name: String,
@@ -68,5 +73,24 @@ impl BestSellers {
                 seller("Canvas Cap", 44, 38),
             ],
         }
+    }
+}
+
+impl BestSellers {
+    pub async fn compute(w: &dyn Warehouse, shop: &Shop, f: &TimeFrame) -> Result<Self> {
+        let params: [Param; 3] = [f.prev_week_start().into(), f.week_start().into(), f.today_start().into()];
+        let rows = w.query(shop, include_str!("sql/best_sellers.sql"), &params).await?;
+        let top = rows
+            .iter()
+            .map(|row| {
+                Ok(Seller {
+                    name: row.text("title")?,
+                    units: row.int("this_week")? as u32,
+                    last_week_units: row.int("last_week")? as u32,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        // A product that sold nothing this week is not a best seller.
+        Ok(BestSellers { top: top.into_iter().filter(|s| s.units > 0).collect() })
     }
 }

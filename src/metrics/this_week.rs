@@ -3,6 +3,10 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::db::shops::Shop;
+use crate::metrics::TimeFrame;
+use crate::metrics::orders::DailyOrders;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThisWeek {
     /// Sales per day in cents, oldest first.
@@ -53,6 +57,19 @@ impl ThisWeek {
             orders: 612,
             prev_orders: 590,
             currency: "USD".into(),
+        }
+    }
+}
+
+impl ThisWeek {
+    pub fn compute(shop: &Shop, f: &TimeFrame, daily: &DailyOrders) -> Self {
+        ThisWeek {
+            days_cents: daily.week_sales(),
+            prev_days_cents: daily.prev_week_sales(),
+            first_weekday: f.weekday_of(-7),
+            orders: daily.week_orders(),
+            prev_orders: daily.prev_week_orders(),
+            currency: shop.currency.clone(),
         }
     }
 }

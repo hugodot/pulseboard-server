@@ -2,6 +2,12 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::data::warehouse::{Param, Warehouse};
+use crate::db::shops::Shop;
+use crate::error::Result;
+use crate::metrics::TimeFrame;
+use crate::metrics::orders::DailyOrders;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Refunds {
     /// Orders with at least one refund in the seven days.
@@ -58,5 +64,47 @@ impl Refunds {
             ],
             currency: "USD".into(),
         }
+    }
+}
+
+impl Refunds {
+    pub async fn compute(w: &dyn Warehouse, shop: &Shop, f: &TimeFrame, daily: &DailyOrders) -> Result<Self> {
+        let params: [Param; 2] = [f.prev_week_start().into(), f.today_start().into()];
+        let rows = w.query(shop, include_str!("sql/refunds.sql"), &params).await?;
+        let (mut this_week, mut last_week, mut full) = (
+            std::collections::HashSet::new(),
+            std::collections::HashSet::new(),
+            std::collections::HashSet::new(),
+        );
+        let mut refunded_cents = 0;
+        for row in &rows {
+            let order = row.int("order_id")?;
+            if row.time("created_at")? >= f.week_start() {
+                this_week.insert(order);
+                refunded_cents += row.cents("amount")?;
+                if row.flag("is_full_refund")? {
+                    full.insert(order);
+                }
+            } else {
+                last_week.insert(order);
+            }
+        }
+        let params: [Param; 2] = [f.week_start().into(), f.today_start().into()];
+        let items = w.query(shop, include_str!("sql/refund_items.sql"), &params).await?;
+        let top_items = items
+            .iter()
+            .map(|row| Ok((row.text("title")?, row.int("units")? as u32)))
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Refunds {
+            refunded_orders: this_week.len() as u32,
+            orders: daily.week_orders(),
+            prev_refunded_orders: last_week.len() as u32,
+            prev_orders: daily.prev_week_orders(),
+            refunded_cents,
+            sales_cents: daily.week_sales().iter().sum(),
+            full_refunds: full.len() as u32,
+            top_items,
+            currency: shop.currency.clone(),
+        })
     }
 }
