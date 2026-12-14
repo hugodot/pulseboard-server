@@ -173,27 +173,69 @@ pub fn panel_rule(c: &mut Canvas, y: i32) {
 pub fn bar_row(c: &mut Canvas, y: i32, bar_dy: i32, label: &str, value: &str, share: f64, width: i32) {
     let label = ellipsize(label, ROW, width - ROW.width(value) - 12);
     c.text(LEFT, y, ROW, &label, BLACK);
-    c.text_right(LEFT + width, y, ROW, value, BLACK);
+    c.text_right(LEFT + width - 1, y, ROW, value, BLACK);
     proportion_bar(c, LEFT, y + bar_dy, width, share);
 }
 
 /// A 6-pixel bar: an outlined track with the left part filled.
 pub fn proportion_bar(c: &mut Canvas, x: i32, y: i32, width: i32, share: f64) {
     c.outline(Rect::new(x, y, width, 6), 1, BLACK);
-    let inner = (width - 1) as f64 * share.clamp(0.0, 1.0);
-    // Python's round(): halves go to the even number.
+    let inner = share.clamp(0.0, 1.0) * (width - 1) as f64;
     let filled = round_half_even(inner) as i32 + 1;
     c.fill(Rect::new(x, y + 1, filled.min(width), 4), BLACK);
 }
 
-fn round_half_even(v: f64) -> f64 {
+/// Python's `round()`: exact halves go to the even number. The designs were
+/// drawn with it, and a bar that ends on a half pixel shows the difference.
+pub fn round_half_even(v: f64) -> f64 {
     let floor = v.floor();
-    let diff = v - floor;
-    if (diff - 0.5).abs() < 1e-9 {
+    if v - floor == 0.5 {
         if (floor as i64) % 2 == 0 { floor } else { floor + 1.0 }
     } else {
         v.round()
     }
+}
+
+/// A ranked row: `1  Merino Crew  96` with a bar under it, as on the
+/// best-sellers screen. `i` is the row, 0 to 4.
+pub fn ranked_row(c: &mut Canvas, i: i32, name: &str, value: &str, share: f64) {
+    let y = 86 + 33 * i;
+    c.text(LEFT, y - 1, Font::sans_bold(16), &(i + 1).to_string(), BLACK);
+    let name = ellipsize(name, ROW, 236 - 32 - ROW.width(value) - 10);
+    c.text(32, y, ROW, &name, BLACK);
+    c.text_right(236, y, ROW, value, BLACK);
+    let bar = Rect::new(32, y + 20, 205, 5);
+    c.outline(bar, 1, BLACK);
+    // The design cuts this bar's length down to a whole pixel; the thinner
+    // proportion bars round theirs.
+    let filled = (share.clamp(0.0, 1.0) * 204.0).floor() as i32 + 1;
+    c.fill(Rect::new(bar.x, bar.y, filled.min(bar.w), bar.h), BLACK);
+}
+
+/// Left edges of the seven day columns in a week chart, 23 pixels wide each,
+/// and of the weekday letters under them.
+pub const WEEK_BAR_X: [i32; 7] = [22, 56, 90, 125, 159, 193, 227];
+pub const WEEK_LETTER_X: [i32; 7] = [29, 63, 98, 132, 166, 201, 235];
+pub const WEEK_BAR_W: i32 = 23;
+/// Charts stand on a rule at this y; bars end on the row above it.
+pub const CHART_FLOOR: i32 = 231;
+
+/// The rule a bar chart stands on.
+pub fn chart_floor(c: &mut Canvas) {
+    c.fill(Rect::new(LEFT, CHART_FLOOR, 243, 2), BLACK);
+}
+
+/// Weekday letters under a seven-day chart whose first day is `first_weekday`.
+pub fn week_letters(c: &mut Canvas, first_weekday: u8) {
+    for (i, x) in WEEK_LETTER_X.iter().enumerate() {
+        let letter = crate::metrics::format::weekday_letter(first_weekday + i as u8);
+        c.text(*x, 237, NOTE, letter, BLACK);
+    }
+}
+
+/// A small arrow in the black panel, beside a percentage.
+pub fn panel_arrow(c: &mut Canvas, top: i32, trend: Trend) {
+    arrow(c, PANEL_X + 4, top, trend, WHITE);
 }
 
 /// The first of `sizes` (bold sans) at which `text` fits in `max_width`.

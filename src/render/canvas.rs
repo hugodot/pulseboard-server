@@ -162,14 +162,33 @@ impl Canvas {
         }
     }
 
-    /// Diagonal hatching inside `r`, used for "so far today" and "new" bars.
-    /// The bar keeps a one-pixel black border.
-    pub fn hatch(&mut self, r: Rect) {
+    /// Diagonal hatching inside `r`, with a one-pixel black border. The
+    /// stripes repeat every `period` pixels, counted from the top-left
+    /// corner: bars use 4, the small legend squares 3, as the designs do.
+    pub fn hatch(&mut self, r: Rect, period: i32) {
         for y in r.y..r.bottom() {
             for x in r.x..r.right() {
                 let edge = x == r.x || x == r.right() - 1 || y == r.y || y == r.bottom() - 1;
-                let stripe = (x + y).rem_euclid(4) == 3;
+                let stripe = (x - r.x + y - r.y).rem_euclid(period) == 0;
                 self.set(x, y, if edge || stripe { BLACK } else { WHITE });
+            }
+        }
+    }
+
+    /// A run of dashes along a row: `on` pixels drawn, `off` skipped.
+    pub fn dashed_hline(&mut self, x0: i32, x1: i32, y: i32, on: i32, off: i32, color: u8) {
+        for x in x0..x1 {
+            if (x - x0).rem_euclid(on + off) < on {
+                self.set(x, y, color);
+            }
+        }
+    }
+
+    /// A run of dashes down a column.
+    pub fn dashed_vline(&mut self, x: i32, y0: i32, y1: i32, on: i32, off: i32, color: u8) {
+        for y in y0..y1 {
+            if (y - y0).rem_euclid(on + off) < on {
+                self.set(x, y, color);
             }
         }
     }
