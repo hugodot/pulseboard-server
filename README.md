@@ -136,6 +136,8 @@ shop and keeps its token.
 
 [ONBOARDING.md](ONBOARDING.md) is the checklist for a new shop.
 [DEPLOY.md](DEPLOY.md) has the production setup.
+[DEBUGGING.md](DEBUGGING.md) lists every debug setting for the server and the
+device, and what the usual symptoms mean.
 
 ## Settings
 
