@@ -12,16 +12,18 @@ COPY migrations ./migrations
 RUN cargo build --release --locked
 
 FROM debian:bookworm-slim
-RUN useradd --system --home /data --shell /usr/sbin/nologin pulseboard \
-    && mkdir -p /data/firmware \
-    && chown -R pulseboard:pulseboard /data
+RUN useradd --system --home /data --shell /usr/sbin/nologin pulseboard
 COPY --from=build /src/target/release/pulseboardserver /usr/local/bin/pulseboardserver
-USER pulseboard
+COPY deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod 755 /usr/local/bin/docker-entrypoint.sh
 WORKDIR /data
 
 # Everything the server keeps lives under /data: mount a volume there.
+# The entrypoint hands /data to the pulseboard user and runs the server as
+# that user. (Admin commands run from a console are run as root.)
 ENV PULSEBOARD_BIND=0.0.0.0:8080 \
     PULSEBOARD_DB=/data/pulseboard.db \
     PULSEBOARD_FIRMWARE_DIR=/data/firmware
 EXPOSE 8080
+ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["pulseboardserver"]

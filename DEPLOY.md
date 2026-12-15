@@ -41,97 +41,98 @@ yet". Everything else keeps working.
 
 ## Fly.io
 
-Fly is connected to the GitHub repo. It made the app `pulseboard-server` in
-region `iad` on 14 Dec 2026 and deploys the `main` branch. Expect a push to
-`main` to start a deploy.
+The server runs on Fly as the app `pulseboard-server`, in region `iad`, at
+`https://pulseboard-server.fly.dev`. It is **one machine that stays on, with
+one 1 GB volume** (`pulseboard_data`) mounted at `/data`. The database lives
+on the volume, so it survives restarts and deploys. Together they cost a few
+dollars a month.
 
-### What is there now: a trial setup
+**Keep it at one machine.** The database is a single file. A second machine
+would get its own empty copy, and a device registered on one would be
+unknown to the other. Never run `fly scale count 2`.
 
-`fly.toml` as committed uses the settings Fly generated: **no volume, and the
-machine stops when idle.** It costs almost nothing.
-
-The database is inside the machine, so every stop and every deploy empties
-it: shops, devices and settings links are gone. That is fine for checking
-that the server builds and answers:
+### Deploying a new version
 
 ```bash
+cd source/pulseboardserver
+fly deploy --ha=false
 curl https://pulseboard-server.fly.dev/healthz   # -> ok
 ```
 
-It is not fine for a device. A unit would lose its link the first time the
-machine went to sleep. No secrets are set either, so there is no `/admin`
-and no account can be connected.
+`--ha=false` stops Fly adding a second machine. The server is down for a
+few seconds while the machine restarts on the new version. Devices that
+check in during that time try again a minute later.
 
-### Before a device depends on it
+Fly is also connected to the GitHub repo, but pushing to `main` has not
+started a deploy by itself (December 2026). Deploy with the command above.
+
+### Secrets
+
+They go straight into Fly's secret store, and Fly cannot show them again.
+Write each one down in the password manager before setting it.
+
+```bash
+fly secrets set PULSEBOARD_ADMIN_TOKEN="$(openssl rand -hex 24)"   # set on 15 Dec 2026
+fly secrets set PULSEBOARD_MASTER_KEY="$(openssl rand -hex 32)"    # not set yet
+```
+
+The master key is only needed to connect a shop's Shopify account. Add the
+Shopify app's key and secret the same way when you have them. Setting a
+secret restarts the machine.
+
+### Admin commands
+
+They run inside the machine:
+
+```bash
+fly ssh console -C "pulseboardserver shop list"
+fly ssh console -C "pulseboardserver status"
+```
+
+Devices are registered from the bench: `tools/provision.py` in the firmware
+project talks to this server with the admin token (ONBOARDING.md). To
+register one by hand instead and get its token:
+
+```bash
+fly ssh console -C "pulseboardserver device register AA:BB:CC:DD:EE:FF tidebreak-outfitters.myshopify.com"
+```
+
+### Pausing it
+
+`fly scale count 0` stops everything and keeps the volume, so the database
+is still there afterwards. `fly deploy --ha=false` brings it back. Do not
+use `fly apps destroy` or `fly volumes destroy`: those delete the database.
+
+### Your own domain
+
+Set `PULSEBOARD_PUBLIC_URL` in `fly.toml` to the new address, deploy, then:
+
+```bash
+fly certs add api.pulseboard.example
+fly certs show api.pulseboard.example     # shows the DNS records to add
+curl https://api.pulseboard.example/healthz   # -> ok
+```
+
+Devices carry the server's address from when they were set up. Keep the old
+address working for any that are already out.
+
+### Setting it up again from nothing
 
 ```bash
 brew install flyctl
 fly auth login
 cd source/pulseboardserver
+fly apps create pulseboard-server
+fly volumes create pulseboard_data --size 1 --region iad -a pulseboard-server
+# set the secrets, as above
+fly deploy --ha=false
 ```
 
-1. Create the volume (1 GB is plenty). This is the step that costs money,
-   with the next one: a few dollars a month together.
-
-   ```bash
-   fly volumes create pulseboard_data --size 1 --region iad -a pulseboard-server
-   ```
-
-2. In `fly.toml`, mount it and keep the machine up. The server refreshes
-   numbers in the background, so it must not sleep.
-
-   ```toml
-   [mounts]
-     source = "pulseboard_data"
-     destination = "/data"
-
-   [http_service]
-     auto_stop_machines = "off"
-     min_machines_running = 1
-   ```
-
-   One volume, one machine: SQLite is a single file and must not be shared.
-
-3. Set the secrets. They go straight into Fly's secret store:
-
-   ```bash
-   fly secrets set \
-     PULSEBOARD_MASTER_KEY="$(openssl rand -hex 32)" \
-     PULSEBOARD_ADMIN_TOKEN="$(openssl rand -hex 24)"
-   ```
-
-   Write both down in the password manager at the same time: Fly will not
-   show them again. Add the Shopify app's key and secret the same way when
-   you have them.
-
-4. Deploy (push to `main`, or `fly deploy`). To use your own domain, set
-   `PULSEBOARD_PUBLIC_URL` in `fly.toml` to it, then:
-
-   ```bash
-   fly certs add api.pulseboard.example
-   fly certs show api.pulseboard.example     # shows the DNS records to add
-   curl https://api.pulseboard.example/healthz   # -> ok
-   ```
-
-5. Admin commands run inside the machine:
-
-   ```bash
-   fly ssh console -C "pulseboardserver shop list"
-   fly ssh console -C "pulseboardserver status"
-   ```
-
-   Devices are registered from the bench: `tools/provision.py` in the
-   firmware project talks to this server with the admin token
-   (ONBOARDING.md). To register one by hand instead and get its token:
-
-   ```bash
-   fly ssh console -C "pulseboardserver device register AA:BB:CC:DD:EE:FF tidebreak-outfitters.myshopify.com"
-   ```
+How the image handles the volume: a new volume is empty and owned by root.
+`deploy/docker-entrypoint.sh` hands `/data` to the server's own user at each
+start and then runs the server as that user.
 
 ### Backups on Fly
-
-This needs the volume from the steps above. Until then there is nothing to
-back up.
 
 Fly takes a snapshot of the volume every day and keeps it for 5 days
 (`fly volumes snapshots list <volume id>`). That covers a lost machine.
