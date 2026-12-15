@@ -121,6 +121,29 @@ fn authorised(state: &AppState, query: &HashMap<String, String>, headers: &Heade
     }
 }
 
+// How often the open page fetches a fresh copy of itself.
+pub const LIVE_SECONDS: u32 = 30;
+
+// Keeps the admin page current without a reload. Every LIVE_SECONDS it
+// fetches this same address again (the token is already in it), and swaps in
+// the new device table. It rests while the tab is in the background and
+// catches up when the tab is looked at again. If the server cannot be
+// reached it says so, and keeps showing the last table it got.
+const LIVE_SCRIPT: &str = "<script>(function(){\
+var every=30000,last=0,busy=false;\
+function say(t,bad){var e=document.getElementById('live');if(e){e.textContent=t;e.className=bad?'warn':'soft';}}\
+function tick(){if(busy||document.hidden)return;busy=true;\
+fetch(location.href,{cache:'no-store',credentials:'same-origin'})\
+.then(function(r){if(!r.ok)throw new Error(r.status);return r.text();})\
+.then(function(h){var d=new DOMParser().parseFromString(h,'text/html').getElementById('devices'),\
+c=document.getElementById('devices');if(!d||!c)throw new Error('page');c.innerHTML=d.innerHTML;last=Date.now();\
+say('Up to date at '+new Date().toLocaleTimeString()+'. This page updates itself every 30 seconds.',false);})\
+.catch(function(){say('Could not reach the server just now. Showing the last update; trying again.',true);})\
+.then(function(){busy=false;});}\
+setInterval(tick,every);\
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&Date.now()-last>every)tick();});\
+})();</script>";
+
 pub async fn page_html(state: &AppState) -> Result<Html<String>> {
     let now = state.clock.now();
     let rows = statuses(state).await?;
@@ -128,7 +151,9 @@ pub async fn page_html(state: &AppState) -> Result<Html<String>> {
     let silent = rows.iter().filter(|r| r.is_silent).count();
     let low = rows.iter().filter(|r| r.low_battery).count();
 
-    let mut body = String::from("<h1>Pulseboard devices</h1>");
+    // Everything inside #devices is replaced by the page's own script each
+    // time it asks for a fresh copy. The heading and the "live" line stay.
+    let mut body = String::from("<h1>Pulseboard devices</h1><p class=\"soft\" id=\"live\">This page updates itself.</p><div id=\"devices\">");
     body += &format!(
         "<p>{} devices. <span class=\"{}\">{silent} silent for over {SILENT_AFTER_HOURS} hours.</span> \
          <span class=\"{}\">{low} under {LOW_BATTERY_PERCENT}% battery.</span></p>",
@@ -210,6 +235,8 @@ pub async fn page_html(state: &AppState) -> Result<Html<String>> {
     if rows.is_empty() {
         body += "<p class=\"soft\">No devices yet. Register one with <code>device register &lt;device ID&gt; &lt;shop domain&gt;</code>, or with <code>tools/provision.py</code> in the firmware project.</p>";
     }
+    body += "</div>";
+    body += LIVE_SCRIPT;
     Ok(html::page("Pulseboard devices", true, &body))
 }
 
@@ -261,6 +288,15 @@ pub async fn register_device(State(state): State<AppState>, headers: HeaderMap, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_live_script_matches_its_interval() {
+        // The interval is written out in the script and in its message.
+        assert!(LIVE_SCRIPT.contains(&format!("every={}", LIVE_SECONDS * 1000)));
+        assert!(LIVE_SCRIPT.contains(&format!("every {LIVE_SECONDS} seconds")));
+        // It must not be able to end the script block early.
+        assert_eq!(LIVE_SCRIPT.matches("</script>").count(), 1);
+    }
 
     #[test]
     fn ago_reads_naturally() {

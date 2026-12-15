@@ -224,7 +224,7 @@ reads a snapshot and draws. It never waits on anything outside.
 | `src/http/screen.rs` | `GET /devices/screen`: the device's one request |
 | `src/registration.rs` | Registering a device with a shop: the one way a device gets a token |
 | `src/http/firmware.rs` | Firmware downloads |
-| `src/http/admin.rs` | `/admin`: one row per device. `POST /admin/devices`: register a device, for the bench tool |
+| `src/http/admin.rs` | `/admin`: one row per device; the open page updates itself every 30 seconds. `POST /admin/devices`: register a device, for the bench tool |
 | `src/http/settings.rs`, `oauth.rs` | The owner's settings page and the Shopify connection |
 | `src/show.rs` | Which screen a device gets, and drawing it from a snapshot |
 | `src/sleep.rs`, `src/ota.rs` | Quiet hours; firmware rollouts |

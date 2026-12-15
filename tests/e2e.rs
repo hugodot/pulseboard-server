@@ -864,6 +864,23 @@ async fn the_admin_page_lists_devices_and_flags_the_quiet_ones() {
         "{html}"
     );
     assert!(html.contains("1 silent"), "{html}");
+    // The page keeps itself current: its script swaps in a fresh copy of the
+    // device table, which is the part between these two marks.
+    assert!(
+        html.contains("<div id=\"devices\">") && html.contains("id=\"live\"") && html.contains("<script>"),
+        "{html}"
+    );
+    let table = html
+        .split("<div id=\"devices\">")
+        .nth(1)
+        .unwrap()
+        .split("<script>")
+        .next()
+        .unwrap();
+    assert!(
+        table.contains(MAC) && table.contains("1 silent"),
+        "the table is inside the part that is replaced"
+    );
 
     server.wake(&token, "timer", None, "0.2.0").await;
     let html = admin("admin-test-token")

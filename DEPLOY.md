@@ -63,8 +63,16 @@ curl https://pulseboard-server.fly.dev/healthz   # -> ok
 few seconds while the machine restarts on the new version. Devices that
 check in during that time try again a minute later.
 
-Fly is also connected to the GitHub repo, but pushing to `main` has not
-started a deploy by itself (December 2026). Deploy with the command above.
+**A push to `main` on GitHub also deploys.** Fly is connected to the repo
+and builds and releases `main` about a minute after a push (first seen on
+15 Dec 2026). So treat a push to `main` as a deploy.
+
+**While the Fly account is on the free trial with no card, the machine does
+not stay on.** Fly stops it 5 minutes after each start; the log says "Trial
+machine stopping". Any request wakes it in about a second, and the database
+is kept, so devices still get their screens. Console commands need it awake:
+`curl https://pulseboard-server.fly.dev/healthz` first. Adding a card at
+fly.io/trial lets it stay on.
 
 ### Secrets
 
