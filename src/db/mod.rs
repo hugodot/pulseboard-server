@@ -23,6 +23,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0002_drop_ad_spend",
         include_str!("../../migrations/0002_drop_ad_spend.sql"),
     ),
+    (
+        "0003_manual_registration",
+        include_str!("../../migrations/0003_manual_registration.sql"),
+    ),
 ];
 
 /// Open (and create) the database at `path`. `:memory:` gives a private
@@ -163,6 +167,69 @@ mod tests {
         assert_eq!(
             names("SELECT source FROM source_status ORDER BY source").await,
             ["shopify", "warehouse"]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_database_with_self_registered_devices_still_opens() {
+        // As the first two versions left it: units that registered
+        // themselves, one linked to a shop and one still showing a pair code.
+        let options = SqliteConnectOptions::from_str("sqlite::memory:")
+            .unwrap()
+            .foreign_keys(true);
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .min_connections(1)
+            .idle_timeout(None)
+            .max_lifetime(None)
+            .connect_with(options)
+            .await
+            .unwrap();
+        sqlx::raw_sql(MIGRATIONS[0].1).execute(&pool).await.unwrap();
+        sqlx::raw_sql(MIGRATIONS[1].1).execute(&pool).await.unwrap();
+        sqlx::raw_sql(
+            "CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+             INSERT INTO schema_migrations VALUES
+                 ('0001_init', '2026-12-09T00:00:00Z'), ('0002_drop_ad_spend', '2026-12-14T00:00:00Z');
+             INSERT INTO shops (id, domain, name, timezone, currency, created_at)
+                 VALUES (1, 'example-store.myshopify.com', 'Example Store', 'UTC', 'USD', '2026-12-09T00:00:00Z');
+             INSERT INTO devices (id, mac, token_hash, shop_id, state, pair_code, factory, created_at) VALUES
+                 (1, 'AA:BB:CC:DD:EE:01', 'hash-linked', 1, 'paired', NULL, 0, '2026-12-09T00:00:00Z'),
+                 (2, 'AA:BB:CC:DD:EE:02', 'hash-unlinked', NULL, 'unpaired', 'K7Q-2MX', 0, '2026-12-09T00:00:00Z'),
+                 (3, 'AA:BB:CC:DD:EE:03', 'hash-factory', 1, 'paired', NULL, 1, '2026-12-09T00:00:00Z');
+             INSERT INTO device_telemetry (device_id, at) VALUES (1, '2026-12-09T00:10:00Z');",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        migrate(&pool).await.unwrap();
+
+        // Units that had a shop keep working with the token they have.
+        for (hash, id) in [("hash-linked", 1), ("hash-factory", 3)] {
+            let device = devices::by_token_hash(&pool, hash).await.unwrap().unwrap();
+            assert_eq!(
+                (device.id, device.state, device.shop_id),
+                (id, devices::DeviceState::Registered, Some(1))
+            );
+        }
+        // The one nobody linked has nothing to show: its token is dead.
+        let unlinked = devices::by_token_hash(&pool, "hash-unlinked")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(unlinked.state, devices::DeviceState::Revoked);
+        // History is kept, and the old columns are gone.
+        assert_eq!(devices::check_in_count(&pool, 1).await.unwrap(), 1);
+        let columns: Vec<(String,)> =
+            sqlx::query_as("SELECT name FROM pragma_table_info('devices')")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert!(
+            !columns
+                .iter()
+                .any(|(c,)| c == "pair_code" || c == "factory")
         );
     }
 

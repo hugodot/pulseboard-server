@@ -1,7 +1,7 @@
 //! Token generation and hashing.
 //!
 //! The server stores only a hash of each device token and compares hashes on
-//! every request (PROTOCOL.md §0). A leaked database therefore leaks no usable
+//! every request (PROTOCOL.md §1). A leaked database therefore leaks no usable
 //! tokens.
 
 use rand::RngCore;
@@ -19,19 +19,6 @@ pub fn generate() -> String {
 pub fn hash(token: &str) -> String {
     let digest = Sha256::digest(token.as_bytes());
     to_hex(&digest)
-}
-
-/// A short, human-friendly pairing code shown on the unpaired screen,
-/// e.g. `K7Q-2MX`. Not a secret.
-pub fn pair_code() -> String {
-    const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no I/O/0/1
-    let mut rng = rand::thread_rng();
-    let pick = |rng: &mut dyn RngCore, n: usize| {
-        (0..n)
-            .map(|_| ALPHABET[(rng.next_u32() as usize) % ALPHABET.len()] as char)
-            .collect::<String>()
-    };
-    format!("{}-{}", pick(&mut rng, 3), pick(&mut rng, 3))
 }
 
 fn to_hex(bytes: &[u8]) -> String {
@@ -65,12 +52,5 @@ mod tests {
         assert_ne!(a, b);
         assert_eq!(a.len(), 64);
         assert!(a.len() < 128);
-    }
-
-    #[test]
-    fn pair_code_shape() {
-        let c = pair_code();
-        assert_eq!(c.len(), 7);
-        assert_eq!(&c[3..4], "-");
     }
 }

@@ -193,10 +193,6 @@ fn all_renders() -> Vec<(String, Canvas)> {
         "status_getting_ready".into(),
         screens::status::getting_ready(&store),
     ));
-    out.push((
-        "status_pairing".into(),
-        screens::status::pairing("K7Q-2MX", "7C:4F:AD:B8:A3:80"),
-    ));
     out
 }
 

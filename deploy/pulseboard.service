@@ -13,7 +13,6 @@ EnvironmentFile=/etc/pulseboard/env
 Environment=PULSEBOARD_BIND=127.0.0.1:8080
 Environment=PULSEBOARD_DB=/var/lib/pulseboard/pulseboard.db
 Environment=PULSEBOARD_FIRMWARE_DIR=/var/lib/pulseboard/firmware
-Environment=PULSEBOARD_ALLOW_REGISTRATION=0
 ExecStart=/usr/local/bin/pulseboardserver
 Restart=on-failure
 RestartSec=5

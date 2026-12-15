@@ -11,6 +11,9 @@ store's numbers. No app, no account, no codes.
 Commands are run where the server runs (see DEPLOY.md), except step 2, which
 is run at the bench with the device plugged in.
 
+A device never registers itself. Step 2 is the only way one is added, and it
+ties the unit to this shop from its first wake-up.
+
 - [ ] **1. Add the shop.** Use its Shopify domain, the name it trades under,
       its own time zone and its currency.
 
@@ -22,27 +25,42 @@ is run at the bench with the device plugged in.
       The name is printed on every screen's footer, so a box sent to the
       wrong shop is obvious. The time zone decides what "today" means.
 
-- [ ] **2. Provision each unit.** In the firmware project, once per device:
+- [ ] **2. Register each unit with the shop.** In the firmware project, once
+      per device:
 
       ```bash
+      export PULSEBOARD_ADMIN_TOKEN=...      # the server's admin token
       python3 tools/provision.py --port /dev/cu.usbmodem101 \
           --server https://api.pulseboard.example \
           --shop tidebreak-outfitters.myshopify.com
       ```
 
-      It refuses any firmware image that is not a release build. When it
-      finishes, the device draws "Hello from Pulseboard" and switches off.
-      A line is added to `factory_records.csv`.
+      It reads the device's ID, registers it for the shop on the server, and
+      writes the firmware and the device's token. It refuses any firmware
+      image that is not a release build. When it finishes, the device draws
+      "Hello from Pulseboard" and switches off.
 
-- [ ] **3. Import the records.** Copy `factory_records.csv` to the server and:
+      Check the name it prints: `registered for Tidebreak Outfitters`.
+      Nothing secret is left on the bench computer, and there is no file to
+      import.
+
+      *If the bench cannot reach the server,* register by hand and pass the
+      token it prints, which is shown once:
 
       ```bash
-      pulseboardserver import-factory factory_records.csv
+      pulseboardserver device register AA:BB:CC:DD:EE:FF tidebreak-outfitters.myshopify.com
+      python3 tools/provision.py --port /dev/cu.usbmodem101 \
+          --server https://api.pulseboard.example --token <the token>
       ```
 
-      It reports how many units were added. Running it again changes nothing.
-      Then delete the copy on the server. The file holds live device tokens:
-      keep the original somewhere safe, or destroy it.
+- [ ] **3. Check it is on the list.**
+
+      ```bash
+      pulseboardserver device list
+      ```
+
+      Each unit shows its ID, `registered`, and the shop. It says "last seen
+      never" on `/admin` until the owner turns it on.
 
 - [ ] **4. Look at the screens before boxing.**
 
@@ -68,13 +86,18 @@ is run at the bench with the device plugged in.
       within a day of delivery. A unit silent for over 2 hours, or under 20%
       battery, is flagged there.
 
-If a unit breaks, provision a new one for the same shop, import it, then:
+If a unit breaks, register a new one for the same shop (step 2), then:
 
 ```bash
 pulseboardserver device swap <old device ID> <new device ID>
 ```
 
 The new unit takes over where the old one was. The old one stops working.
+
+To send a unit to a different shop, `pulseboardserver device assign <device
+ID> <shop domain>` moves it and keeps its token: nothing to do at the bench.
+`device revoke <device ID>` stops a lost unit. It then shows "Needs our
+help" and can only come back by being registered again.
 
 ## The owner's side
 

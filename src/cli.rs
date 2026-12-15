@@ -5,12 +5,12 @@
 use std::fmt::Write;
 use std::path::Path;
 
-use crate::db::devices::{self, DeviceState, Imported};
+use crate::db::devices::{self, DeviceState};
 use crate::db::{shops, store};
 use crate::error::{Result, invalid};
 use crate::http::admin;
 use crate::state::AppState;
-use crate::{data::example, previews, refresher, token};
+use crate::{data::example, previews, refresher, registration};
 
 pub const USAGE: &str = "\
 Pulseboard server
@@ -24,13 +24,17 @@ Shops
   shop list
   shop example-connections <domain> [off]   pretend Shopify is connected, for the Conversion screen
 
-Devices (a device is named by its ID, AA:BB:CC:DD:EE:FF, or its pair code)
-  import-factory <factory_records.csv>   add provisioned units; safe to repeat
+Devices (a device is named by its ID, like AA:BB:CC:DD:EE:FF)
+  device register <device> <shop domain> register a unit with a shop and print its token, once
   device list
-  device assign <device> <shop domain>   link a unit to a shop
+  device assign <device> <shop domain>   move a registered unit to another shop
   device swap <old device> <new device>  replace a broken unit
   device revoke <device>                 stop a unit's token working
   device rollout <device> on|off         send this unit new firmware
+
+A device never registers itself. `device register` makes its token; put it
+on the device with tools/provision.py in the firmware project. That tool can
+also register the device by itself, through this server.
 
 Settings and checks
   settings-link <shop domain>            print a new link to the shop's settings page
@@ -199,34 +203,48 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
             );
         }
 
-        ("import-factory", _) => {
-            let path = need(&args, 1, "the path to factory_records.csv")?;
-            let text = std::fs::read_to_string(path)
-                .map_err(|e| invalid(format!("cannot read {path}: {e}")))?;
-            out.push_str(&import_factory(state, &text).await?);
+        ("device", "register") => {
+            let device_id = need(&args, 2, "the device's ID")?;
+            let domain = need(&args, 3, "the shop's domain")?;
+            let done = registration::register(state, device_id, domain).await?;
+            say!(
+                "Registered {} for {} ({}).",
+                done.device.mac,
+                done.shop.name,
+                done.shop.domain
+            );
+            if done.replaced {
+                say!("It was registered before. Its old token no longer works.");
+            }
+            say!("");
+            say!("Its token, shown only this once:");
+            say!("");
+            say!("  {}", done.token);
+            say!("");
+            say!("Put it on the device now. In the firmware project:");
+            say!(
+                "  python3 tools/provision.py --port <port> --server {} --token {}",
+                state.config.public_url,
+                done.token
+            );
         }
-
         ("device", "list") => {
             let rows = admin::statuses(state).await?;
             if rows.is_empty() {
-                say!("No devices yet. Import factory_records.csv with: import-factory");
+                say!(
+                    "No devices yet. Register one with: device register <device ID> <shop domain>"
+                );
             }
             for r in rows {
                 let d = &r.device;
-                let shop = r
-                    .shop
-                    .as_ref()
-                    .map(|s| s.domain.clone())
-                    .unwrap_or_else(|| match &d.pair_code {
-                        Some(code) => format!("not linked (pair code {code})"),
-                        None => "not linked".into(),
-                    });
                 say!(
-                    "{}  {}  {}  {}",
+                    "{}  {}  {}",
                     d.mac,
-                    d.state.as_str(),
-                    if d.factory { "factory" } else { "development" },
-                    shop
+                    d.state.label(),
+                    r.shop
+                        .as_ref()
+                        .map(|s| s.domain.as_str())
+                        .unwrap_or("no shop")
                 );
             }
         }
@@ -235,7 +253,7 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
             let shop = shops::require(&state.db, need(&args, 3, "the shop's domain")?).await?;
             if device.state == DeviceState::Revoked {
                 return Err(invalid(format!(
-                    "{} is revoked and cannot be linked",
+                    "{} is revoked. Register it again with: device register",
                     device.mac
                 )));
             }
@@ -322,7 +340,7 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
                     r.shop
                         .as_ref()
                         .map(|s| s.domain.as_str())
-                        .unwrap_or(d.state.as_str()),
+                        .unwrap_or(d.state.label()),
                     if r.is_silent { " (SILENT)" } else { "" },
                     d.last
                         .battery_percent
@@ -383,97 +401,9 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
     Ok(out)
 }
 
-/// Split one CSV line into fields. Handles quoted fields with commas and
-/// doubled quotes, which is all Python's csv module writes here.
-fn csv_fields(line: &str) -> Vec<String> {
-    let (mut fields, mut field, mut quoted) = (Vec::new(), String::new(), false);
-    let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        match (c, quoted) {
-            ('"', true) if chars.peek() == Some(&'"') => {
-                field.push('"');
-                chars.next();
-            }
-            ('"', _) => quoted = !quoted,
-            (',', false) => fields.push(std::mem::take(&mut field)),
-            (c, _) => field.push(c),
-        }
-    }
-    fields.push(field);
-    fields
-}
-
-/// Import `factory_records.csv` (written by the firmware's
-/// `tools/provision.py`). Only a hash of each token is stored, and no token
-/// is ever printed. Importing the same file again changes nothing.
-pub async fn import_factory(state: &AppState, csv: &str) -> Result<String> {
-    let mut lines = csv.lines().filter(|l| !l.trim().is_empty());
-    let header = csv_fields(lines.next().ok_or_else(|| invalid("the file is empty"))?);
-    let column = |name: &str| {
-        header
-            .iter()
-            .position(|h| h.trim() == name)
-            .ok_or_else(|| invalid(format!("the file has no {name} column")))
-    };
-    let (mac, device_token, shop) = (column("mac")?, column("device_token")?, column("shop")?);
-
-    let (mut added, mut unchanged, mut updated) = (0, 0, 0);
-    let mut skipped = Vec::new();
-    for (i, line) in lines.enumerate() {
-        let row = i + 2; // The header is row 1.
-        let fields = csv_fields(line);
-        let get = |col: usize| fields.get(col).map(|f| f.trim()).unwrap_or_default();
-        if get(device_token).is_empty() || get(mac).is_empty() {
-            skipped.push(format!("row {row}: no device ID or token"));
-            continue;
-        }
-        if get(shop).is_empty() {
-            skipped.push(format!("row {row} ({}): no shop. Provision with --shop, or link it later with: device assign", get(mac)));
-            continue;
-        }
-        let Some(found) = shops::by_domain(&state.db, get(shop)).await? else {
-            skipped.push(format!(
-                "row {row} ({}): no shop called {}. Add it with: shop add",
-                get(mac),
-                get(shop)
-            ));
-            continue;
-        };
-        match devices::import_factory(
-            &state.db,
-            get(mac),
-            &token::hash(get(device_token)),
-            found.id,
-        )
-        .await
-        {
-            Ok(Imported::Added) => added += 1,
-            Ok(Imported::Unchanged) => unchanged += 1,
-            Ok(Imported::Updated) => updated += 1,
-            Err(error) => skipped.push(format!("row {row}: {error}")),
-        }
-    }
-    let mut out =
-        format!("{added} added, {unchanged} already there, {updated} moved to another shop.\n");
-    for line in &skipped {
-        out.push_str(&format!("Skipped {line}\n"));
-    }
-    Ok(out)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn csv_lines_split_like_pythons_writer() {
-        assert_eq!(csv_fields("a,b,,d"), vec!["a", "b", "", "d"]);
-        assert_eq!(
-            csv_fields(r#"x,"Smith, Jones & Co","say ""hi""",z"#),
-            vec!["x", "Smith, Jones & Co", "say \"hi\"", "z"]
-        );
-        assert_eq!(csv_fields(""), vec![""]);
-    }
 
     #[test]
     fn flags_are_taken_out_of_the_arguments() {

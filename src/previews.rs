@@ -55,10 +55,6 @@ pub async fn example_screens(state: &AppState) -> Result<Vec<(String, Canvas)>> 
         status::data_delayed(&f.updated_long_label(), &named),
     ));
     out.push(("status_getting_ready".into(), status::getting_ready(&named)));
-    out.push((
-        "status_pairing".into(),
-        status::pairing("K7Q-2MX", "AA:BB:CC:DD:EE:FF"),
-    ));
     Ok(out)
 }
 

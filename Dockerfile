@@ -22,7 +22,6 @@ WORKDIR /data
 # Everything the server keeps lives under /data: mount a volume there.
 ENV PULSEBOARD_BIND=0.0.0.0:8080 \
     PULSEBOARD_DB=/data/pulseboard.db \
-    PULSEBOARD_FIRMWARE_DIR=/data/firmware \
-    PULSEBOARD_ALLOW_REGISTRATION=0
+    PULSEBOARD_FIRMWARE_DIR=/data/firmware
 EXPOSE 8080
 CMD ["pulseboardserver"]

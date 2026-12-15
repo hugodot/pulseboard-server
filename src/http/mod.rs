@@ -6,7 +6,6 @@ pub mod extract;
 pub mod firmware;
 pub mod html;
 pub mod oauth;
-pub mod register;
 pub mod screen;
 pub mod settings;
 
@@ -22,12 +21,12 @@ pub fn router(state: AppState) -> Router {
         .route("/", get(root))
         .route("/healthz", get(healthz))
         .route("/connectiontest", post(connection_test))
-        // The device.
-        .route("/devices/register", post(register::register))
+        // The device. It has one request; it never registers itself.
         .route("/devices/screen", get(screen::screen))
         .route("/firmware/{file}", get(firmware::firmware))
         // Us.
         .route("/admin", get(admin::page))
+        .route("/admin/devices", post(admin::register_device))
         // The shop owner, by a link we send them.
         .route("/s/{link}", get(settings::page).post(settings::save))
         .route("/s/{link}/preview/{screen}", get(settings::preview))

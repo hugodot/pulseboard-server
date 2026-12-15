@@ -19,35 +19,73 @@ warehouse is not built. The example store's numbers come from the same SQL
 the real warehouse will run, over a small example database. Screens say
 EXAMPLE DATA in the footer until that changes.
 
+## Devices are registered by us
+
+A device never registers itself. Before a unit ships, we register it with
+one business, which makes its token, and write that token onto the device.
+A device with no token shows **Not registered** and its ID. A device whose
+token the server does not accept shows **Needs our help**.
+
+There are two ways to register. Both need the shop to exist first
+(`shop add`).
+
+- **At the bench, in one step.** `tools/provision.py` in the firmware
+  project reads the device's ID, asks this server to register it, and writes
+  the token and the firmware onto the device. It needs
+  `PULSEBOARD_ADMIN_TOKEN` set here and given to the tool.
+- **By hand.** `pulseboardserver device register <device ID> <shop domain>`
+  prints the token once. Pass it to `provision.py --token`, or to a bench
+  build's "fixed device token" option.
+
+The server keeps only a hash of the token. It cannot show it again.
+Registering a device a second time gives it a new token and stops the old
+one working.
+
 ## Try it on a NOTE 4
 
-You need the device on firmware 0.2.0 or later and a Mac on the same Wi-Fi.
+You need the device on firmware 0.4.0 or later and a Mac on the same Wi-Fi.
 
-1. Start the server so the device can reach it:
+1. Add a shop, then start the server so the device can reach it:
 
    ```bash
    cd source/pulseboardserver
+   cargo run -- shop add example-store.myshopify.com \
+       --name "Example Store" --timezone Australia/Sydney --currency AUD
    PULSEBOARD_BIND=0.0.0.0:8080 cargo run
    ```
 
 2. Find the Mac's address: `ipconfig getifaddr en0`, for example `192.168.1.23`.
 
-3. Point the device at `http://192.168.1.23:8080`. Either hold OK for 5
-   seconds, join `Pulseboard-XXXX`, and set it under **Advanced → Server
-   address**; or build the firmware with the "always use a fixed server
-   address" development option.
+3. Register the device. Its ID is on its **Not registered** screen and in
+   the first line of its log. In a second terminal:
 
-4. The device registers itself and is linked to a built-in example shop. It
-   shows **Hello, Example Store** for a minute, then **Late orders**. Press
-   DOWN for the next screen. There are ten.
+   ```bash
+   cargo run -- device register AA:BB:CC:DD:EE:FF example-store.myshopify.com
+   ```
 
-   A device that remembers a token from another server gets one refusal
-   first. It registers again at its next wake-up, a minute later. Press OK to
-   skip the wait.
+   Copy the token it prints. It is shown once.
 
-To see the eleventh screen, Conversion, add the example Shopify connection
-once the device has registered (that is when the example shop is made). It
-is stored encrypted, so a master key is needed. Stop the server, then:
+4. Give the device the server's address and the token. For a bench build,
+   turn on two development options in `idf.py menuconfig` → Pulseboard:
+   "always use a fixed server address" (`http://192.168.1.23:8080`) and "use
+   a fixed device token" (the token). Then `idf.py flash`.
+
+   For a release image, use `tools/provision.py` in the firmware project
+   with `--server http://192.168.1.23:8080 --token <the token> --no-ship`.
+
+5. The device shows **Hello, Example Store** for a minute, then **Late
+   orders**. Press DOWN for the next screen. There are ten.
+
+Quiet hours are on for a new shop. A device that asks between 22:00 and
+07:00, shop time, is told to sleep until morning. For bench work at night,
+turn them off on the shop's settings page (`cargo run -- settings-link
+example-store.myshopify.com`).
+
+If the database is deleted, the server no longer knows the device: it shows
+**Needs our help**. Register it again and give it the new token.
+
+To see the eleventh screen, Conversion, add the example Shopify connection.
+It is stored encrypted, so a master key is needed. Stop the server, then:
 
 ```bash
 export PULSEBOARD_MASTER_KEY=$(openssl rand -hex 32)     # keep using this value
@@ -55,8 +93,7 @@ cargo run -- shop example-connections example-store.myshopify.com
 PULSEBOARD_BIND=0.0.0.0:8080 cargo run
 ```
 
-The database is `pulseboard.db` in the folder you run from. Delete it to
-start again.
+The database is `pulseboard.db` in the folder you run from.
 
 ## Look at the screens without a device
 
@@ -79,7 +116,7 @@ pulseboardserver shop add <domain> --name <name> --timezone <zone> --currency <c
 pulseboardserver shop edit <domain> [--name] [--timezone] [--currency] [--rollout on|off]
 pulseboardserver shop list
 pulseboardserver shop example-connections <domain> [off]
-pulseboardserver import-factory <factory_records.csv>
+pulseboardserver device register <device> <shop domain>
 pulseboardserver device list
 pulseboardserver device assign <device> <shop domain>
 pulseboardserver device swap <old device> <new device>
@@ -93,8 +130,9 @@ pulseboardserver backup <file>
 
 With `cargo`, put the command after `--`: `cargo run -- shop list`.
 
-A device is named by its ID (`AA:BB:CC:DD:EE:FF`) or, for a development unit
-that is not linked yet, the pair code on its screen.
+A device is named by its ID, like `AA:BB:CC:DD:EE:FF`. `device register`
+makes a unit's token; `device assign` moves a registered unit to another
+shop and keeps its token.
 
 [ONBOARDING.md](ONBOARDING.md) is the checklist for a new shop.
 [DEPLOY.md](DEPLOY.md) has the production setup.
@@ -109,9 +147,7 @@ Read from the environment at start. None is needed to run on your desk.
 | `PULSEBOARD_DB` | `pulseboard.db` | The SQLite file. |
 | `PULSEBOARD_MASTER_KEY` | none | 64 hex characters. Encrypts stored credentials. Needed to connect any account. |
 | `PULSEBOARD_PUBLIC_URL` | `http://<bind>` | How the outside reaches the server. Used in settings links, OAuth and firmware addresses. |
-| `PULSEBOARD_ADMIN_TOKEN` | none | Password for `/admin`. Unset means no admin page. |
-| `PULSEBOARD_ALLOW_REGISTRATION` | `1` | Let development units register themselves. **`0` in production.** |
-| `PULSEBOARD_DEV_SHOP` | the example shop | The shop a development unit is linked to when it registers. A shop's domain, or `none` to show a pair code instead. |
+| `PULSEBOARD_ADMIN_TOKEN` | none | Password for `/admin`, and for registering devices from `tools/provision.py`. Unset means neither works. |
 | `PULSEBOARD_REFRESH_SECONDS` | `600` | How long a device sleeps between updates. |
 | `PULSEBOARD_FIRMWARE_DIR` | `firmware` | Folder of firmware images for over-the-air updates. |
 | `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` | none | Lets shops connect Shopify, for conversion. |
@@ -156,8 +192,7 @@ Rules that hold on every screen:
 
 The server also sends a few screens of its own: **Hello, \<store\>** on a
 unit's first wake, **Data delayed** when the numbers are more than 3 hours
-old, **Almost ready** before the first numbers exist, and **Not linked to a
-shop** for a development unit with a pair code.
+old, and **Almost ready** before the first numbers exist.
 
 ## Where the numbers come from
 
@@ -187,8 +222,9 @@ reads a snapshot and draws. It never waits on anything outside.
 | `src/db/` | The SQLite tables: shops, devices, check-ins, credentials, snapshots |
 | `migrations/` | The schema. Add new files; never edit old ones |
 | `src/http/screen.rs` | `GET /devices/screen`: the device's one request |
-| `src/http/register.rs`, `firmware.rs` | Development registration; firmware downloads |
-| `src/http/admin.rs` | `/admin`: one row per device |
+| `src/registration.rs` | Registering a device with a shop: the one way a device gets a token |
+| `src/http/firmware.rs` | Firmware downloads |
+| `src/http/admin.rs` | `/admin`: one row per device. `POST /admin/devices`: register a device, for the bench tool |
 | `src/http/settings.rs`, `oauth.rs` | The owner's settings page and the Shopify connection |
 | `src/show.rs` | Which screen a device gets, and drawing it from a snapshot |
 | `src/sleep.rs`, `src/ota.rs` | Quiet hours; firmware rollouts |

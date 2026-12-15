@@ -9,9 +9,6 @@ use std::path::PathBuf;
 use crate::crypto::MasterKey;
 use crate::error::{Error, Result};
 
-/// The shop development units are linked to unless told otherwise.
-pub const EXAMPLE_SHOP: &str = "example-store.myshopify.com";
-
 /// An OAuth app's id and secret.
 #[derive(Clone)]
 pub struct OAuthApp {
@@ -38,23 +35,15 @@ pub struct Config {
     /// without a trailing slash. Used in settings links, OAuth and firmware
     /// addresses.
     pub public_url: String,
-    /// `PULSEBOARD_ADMIN_TOKEN`: the password for `/admin`. Unset = no admin
-    /// page.
+    /// `PULSEBOARD_ADMIN_TOKEN`: the password for `/admin`, and for
+    /// registering devices from the bench (`POST /admin/devices`). Unset =
+    /// neither exists.
     pub admin_token: Option<String>,
-    /// `PULSEBOARD_ALLOW_REGISTRATION`: let development units register
-    /// themselves. Must be 0 in production.
-    pub allow_registration: bool,
     /// `PULSEBOARD_REFRESH_SECONDS`: sleep between wake-ups, default 600.
     pub default_refresh_seconds: u32,
     /// `PULSEBOARD_FIRMWARE_DIR`: folder of firmware app images for
     /// over-the-air updates, default `firmware`.
     pub firmware_dir: PathBuf,
-    /// `PULSEBOARD_DEV_SHOP`: the shop a development unit is linked to when
-    /// it registers, so a bench device shows screens with no extra step.
-    /// Unset, that is a built-in example shop ([`EXAMPLE_SHOP`]), made on
-    /// first use. Set to a shop's domain to use that shop, or to `none` to
-    /// leave new units unlinked (they then show a pair code).
-    pub dev_shop: Option<String>,
     /// `SHOPIFY_API_KEY` / `SHOPIFY_API_SECRET`: the Shopify app shops
     /// connect through, for the Conversion screen.
     pub shopify: Option<OAuthApp>,
@@ -65,12 +54,6 @@ fn var(name: &str) -> Option<String> {
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
-}
-
-fn flag(name: &str, default: bool) -> bool {
-    var(name)
-        .map(|v| v != "0" && !v.eq_ignore_ascii_case("false"))
-        .unwrap_or(default)
 }
 
 fn oauth_app(id: &str, secret: &str) -> Option<OAuthApp> {
@@ -107,16 +90,10 @@ impl Config {
             master_key,
             public_url,
             admin_token: var("PULSEBOARD_ADMIN_TOKEN"),
-            allow_registration: flag("PULSEBOARD_ALLOW_REGISTRATION", true),
             default_refresh_seconds,
             firmware_dir: var("PULSEBOARD_FIRMWARE_DIR")
                 .unwrap_or_else(|| "firmware".into())
                 .into(),
-            dev_shop: match var("PULSEBOARD_DEV_SHOP") {
-                None => Some(EXAMPLE_SHOP.to_string()),
-                Some(v) if v.eq_ignore_ascii_case("none") => None,
-                Some(v) => Some(v),
-            },
             shopify: oauth_app("SHOPIFY_API_KEY", "SHOPIFY_API_SECRET"),
         })
     }
@@ -129,10 +106,8 @@ impl Config {
             master_key: Some(MasterKey::from_hex(&"0f".repeat(32)).expect("valid test key")),
             public_url: "https://pulseboard.test".into(),
             admin_token: Some("admin-test-token".into()),
-            allow_registration: true,
             default_refresh_seconds: 600,
             firmware_dir: "firmware".into(),
-            dev_shop: None,
             shopify: None,
         }
     }

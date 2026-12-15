@@ -15,7 +15,7 @@ pub const MIN_SECONDS: u32 = 60;
 pub const MAX_SECONDS: u32 = 24 * 60 * 60;
 
 /// Seconds the device should sleep before its next screen request.
-/// `settings` and `tz` are the shop's; a device with no shop passes `None`.
+/// `settings` and `tz` are the shop's. `None` gives the plain default.
 pub fn refresh_seconds(
     shop: Option<(&Settings, Tz)>,
     now: DateTime<Utc>,

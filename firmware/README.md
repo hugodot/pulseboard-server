@@ -1,7 +1,7 @@
 # Firmware images for over-the-air updates
 
 Copy app images here as `pulseboard-<version>.bin`, for example
-`pulseboard-0.3.0.bin`. Use the app image from the firmware's
+`pulseboard-0.4.0.bin`. Use the app image from the firmware's
 `release/` folder, not the `-full.bin` one.
 
 The server offers the newest image to a device only when the rollout is on

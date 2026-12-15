@@ -17,6 +17,7 @@ pub mod metrics;
 pub mod ota;
 pub mod previews;
 pub mod refresher;
+pub mod registration;
 pub mod render;
 pub mod settings;
 pub mod show;

@@ -11,9 +11,10 @@ stands in for it everywhere. Swap it for the real one.
 
 - **`https://` only.** The device trusts the usual public certificate
   authorities. Fly and Caddy both get certificates by themselves.
-- **`PULSEBOARD_ALLOW_REGISTRATION=0`.** Shipped units are provisioned at the
-  factory. With registration on, anyone could add a device. The Dockerfile,
-  `fly.toml` and the systemd unit all set it to 0.
+- **Only we can add a device.** A device cannot register itself. We register
+  each one with a shop: with `device register`, or from the bench tool, which
+  needs the admin token. So the admin token is a secret that can add devices
+  as well as open `/admin`. Keep it long, and out of files and chat.
 - **The master key lives in a secret store**, not in a file in the repo and
   not next to the backups. Without it the stored Shopify credentials cannot
   be read. Lose it and every shop has to reconnect.
@@ -29,7 +30,6 @@ All settings come from the environment.
 | `PULSEBOARD_PUBLIC_URL` | Yes | `https://api.pulseboard.example`. Used in settings links, OAuth and firmware addresses. |
 | `PULSEBOARD_MASTER_KEY` | Yes | 64 hex characters. Make one with `openssl rand -hex 32`. **Secret.** |
 | `PULSEBOARD_ADMIN_TOKEN` | Yes | Password for `/admin`. Make one with `openssl rand -hex 24`. **Secret.** |
-| `PULSEBOARD_ALLOW_REGISTRATION` | Yes | `0` in production. |
 | `PULSEBOARD_BIND` | | Default `127.0.0.1:8080`. The Docker image uses `0.0.0.0:8080`. |
 | `PULSEBOARD_DB` | | Default `pulseboard.db`. The Docker image uses `/data/pulseboard.db`. |
 | `PULSEBOARD_FIRMWARE_DIR` | | Default `firmware`. The Docker image uses `/data/firmware`. |
@@ -120,12 +120,12 @@ cd source/pulseboardserver
    fly ssh console -C "pulseboardserver status"
    ```
 
-   To import a factory file, copy it up, import it, and delete it:
+   Devices are registered from the bench: `tools/provision.py` in the
+   firmware project talks to this server with the admin token
+   (ONBOARDING.md). To register one by hand instead and get its token:
 
    ```bash
-   fly ssh sftp shell          # then: put factory_records.csv /data/factory_records.csv
-   fly ssh console -C "pulseboardserver import-factory /data/factory_records.csv"
-   fly ssh console -C "rm /data/factory_records.csv"
+   fly ssh console -C "pulseboardserver device register AA:BB:CC:DD:EE:FF tidebreak-outfitters.myshopify.com"
    ```
 
 ### Backups on Fly

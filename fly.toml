@@ -16,7 +16,6 @@ primary_region = "iad"
 # `fly secrets set`, never written here.
 [env]
   PULSEBOARD_PUBLIC_URL = "https://pulseboard-server.fly.dev"
-  PULSEBOARD_ALLOW_REGISTRATION = "0"
   PULSEBOARD_REFRESH_SECONDS = "600"
 
 [http_service]

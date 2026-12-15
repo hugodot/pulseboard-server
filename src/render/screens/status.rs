@@ -1,6 +1,6 @@
 //! Screens the server sends that are not about numbers: the greeting on a
-//! unit's first wake, a notice when the data is stale, and the two a
-//! development unit can see before it belongs to a shop.
+//! unit's first wake, a notice when the data is stale, and "Almost ready"
+//! before the first numbers exist.
 
 use crate::render::canvas::{BLACK, Canvas, Rect};
 use crate::render::font::Font;
@@ -54,31 +54,6 @@ pub fn getting_ready(f: &Frame) -> Canvas {
     c
 }
 
-/// A development unit that registered itself and has no shop yet.
-pub fn pairing(code: &str, device_id: &str) -> Canvas {
-    let mut c = Canvas::new();
-    centred(&mut c, 28, Font::sans_bold(27), "Not linked to a shop");
-    c.fill(Rect::new(LEFT, 72, 373, 3), BLACK);
-    centred(&mut c, 92, BODY, "On the server, run:");
-    centred(
-        &mut c,
-        118,
-        Font::mono_bold(12),
-        "pulseboardserver device assign",
-    );
-    centred(&mut c, 134, Font::mono_bold(12), &format!("{code} <shop>"));
-    centred(&mut c, 164, Font::sans_bold(50), code);
-    c.fill(Rect::new(LEFT, 267, 373, 2), BLACK);
-    c.text(
-        LEFT,
-        278,
-        frame::FOOTER,
-        &format!("DEVICE {device_id}"),
-        BLACK,
-    );
-    c
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,7 +69,6 @@ mod tests {
             hello("A Store With A Really Quite Unreasonably Long Name Ltd", &f),
             data_delayed("Tuesday 11:05", &f),
             getting_ready(&f),
-            pairing("K7Q-2MX", "7C:4F:AD:B8:A3:80"),
         ] {
             assert_eq!(canvas.layout_problems(), Vec::<String>::new());
         }

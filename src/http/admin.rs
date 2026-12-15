@@ -1,12 +1,15 @@
 //! `/admin`: one row per device, for answering "are the screens still
-//! plugged in?". Behind the admin token.
+//! plugged in?", and `POST /admin/devices`, which registers a device with a
+//! shop for the bench tool. Both behind the admin token.
 
 use std::collections::HashMap;
 
+use axum::Json;
 use axum::extract::{Query, State};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::Html;
 use chrono::{DateTime, Duration, Utc};
+use serde::{Deserialize, Serialize};
 
 use super::html::{self, escape};
 use crate::crypto::constant_time_eq;
@@ -14,6 +17,7 @@ use crate::db::devices::{self, Device, DeviceState};
 use crate::db::shops::{self, Shop};
 use crate::db::store::{self, SourceStatus};
 use crate::error::{AppError, AppResult, Result};
+use crate::registration;
 use crate::state::AppState;
 
 /// A device that has not checked in for this long is flagged.
@@ -152,10 +156,7 @@ pub async fn page_html(state: &AppState) -> Result<Html<String>> {
                 escape(&shop.name),
                 escape(&shop.domain)
             ),
-            (None, _) => format!(
-                "<span class=\"soft\">not linked, code {}</span>",
-                escape(d.pair_code.as_deref().unwrap_or("-"))
-            ),
+            (None, _) => "<span class=\"soft\">no shop</span>".to_string(),
         };
         let seen = match d.last_seen_at {
             Some(at) if r.is_silent => format!("<span class=\"warn\">{}</span>", ago(now, at)),
@@ -201,13 +202,8 @@ pub async fn page_html(state: &AppState) -> Result<Html<String>> {
             )
         };
         body += &format!(
-            "<tr><td>{shop}</td><td>{}{}</td><td>{seen}</td><td>{battery}</td><td>{}</td><td>{}</td><td>{}</td><td>{data}</td><td>{problems}</td></tr>",
+            "<tr><td>{shop}</td><td>{}</td><td>{seen}</td><td>{battery}</td><td>{}</td><td>{}</td><td>{}</td><td>{data}</td><td>{problems}</td></tr>",
             escape(&d.mac),
-            if d.factory {
-                ""
-            } else {
-                "<br><span class=\"soft\">development unit</span>"
-            },
             d.last
                 .wifi_rssi
                 .map(|r| format!("{r} dBm"))
@@ -218,7 +214,7 @@ pub async fn page_html(state: &AppState) -> Result<Html<String>> {
     }
     body += "</table>";
     if rows.is_empty() {
-        body += "<p class=\"soft\">No devices yet. Import factory_records.csv with <code>import-factory</code>.</p>";
+        body += "<p class=\"soft\">No devices yet. Register one with <code>device register &lt;device ID&gt; &lt;shop domain&gt;</code>, or with <code>tools/provision.py</code> in the firmware project.</p>";
     }
     Ok(html::page("Pulseboard devices", true, &body))
 }
@@ -230,6 +226,50 @@ pub async fn page(
 ) -> AppResult<Html<String>> {
     authorised(&state, &query, &headers)?;
     Ok(page_html(&state).await?)
+}
+
+/// What the bench tool sends to register the device plugged in to it.
+#[derive(Deserialize)]
+pub struct RegisterDevice {
+    /// The device's ID: its Wi-Fi MAC.
+    pub device_id: String,
+    /// The shop's domain. The shop must exist already.
+    pub shop: String,
+}
+
+#[derive(Serialize)]
+pub struct RegisteredDevice {
+    pub device_id: String,
+    pub shop: String,
+    pub shop_name: String,
+    /// In this reply and nowhere else: the server keeps only its hash.
+    pub device_token: String,
+    /// The device was registered before; its old token no longer works.
+    pub replaced: bool,
+}
+
+/// `POST /admin/devices` (PROTOCOL.md section 1): register a device with a
+/// shop and hand back its token, once. `tools/provision.py` calls this and
+/// writes the token straight onto the device.
+pub async fn register_device(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(request): Json<RegisterDevice>,
+) -> AppResult<(StatusCode, Json<RegisteredDevice>)> {
+    // The admin token goes in the Authorization header here, never in the
+    // address, where it would end up in logs.
+    authorised(&state, &HashMap::new(), &headers)?;
+    let done = registration::register(&state, &request.device_id, &request.shop).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(RegisteredDevice {
+            device_id: done.device.mac,
+            shop: done.shop.domain,
+            shop_name: done.shop.name,
+            device_token: done.token,
+            replaced: done.replaced,
+        }),
+    ))
 }
 
 #[cfg(test)]

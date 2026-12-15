@@ -66,8 +66,8 @@ pub fn invalid(message: impl Into<String>) -> Error {
 pub enum AppError {
     /// Malformed or missing required headers/body.
     BadRequest(String),
-    /// Unknown, revoked, or missing token. Protocol: a development unit
-    /// re-registers, a factory unit shows "Needs our help".
+    /// Unknown, revoked, or missing token. Protocol: the device shows "Needs
+    /// our help".
     Unauthorized,
     /// Route or resource not found.
     NotFound,
