@@ -63,9 +63,10 @@ curl https://pulseboard-server.fly.dev/healthz   # -> ok
 few seconds while the machine restarts on the new version. Devices that
 check in during that time try again a minute later.
 
-**A push to `main` on GitHub also deploys.** Fly is connected to the repo
-and builds and releases `main` about a minute after a push (first seen on
-15 Dec 2026). So treat a push to `main` as a deploy.
+**Do not count on a push to deploy.** Fly is connected to the GitHub repo,
+but a push to `main` has not reliably started a release: on 15 Dec 2026 one
+push was followed by a release and the next was not. Deploy with the command
+above. Still treat a push to `main` as something that might deploy.
 
 **While the Fly account is on the free trial with no card, the machine does
 not stay on.** Fly stops it 5 minutes after each start; the log says "Trial
