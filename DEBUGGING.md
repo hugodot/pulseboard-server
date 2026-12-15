@@ -18,6 +18,7 @@ server is this folder.
 | "Please charge me" | Battery under 3.35 V. It stops checking in until OK is pressed | Plug it in, press OK |
 | `/admin` says "never" for a device | It is registered but has not been turned on, or cannot reach the server | The four rows above |
 | `fly ssh console` says the machine is stopped | On Fly's free trial the machine stops 5 minutes after each start | `curl https://pulseboard-server.fly.dev/healthz`, then run it again |
+| `/admin` asks you to sign in again | A sign-in lasts a week, and changing the admin token ends every sign-in | Sign in with the token |
 | "Hello, \<store\>" does not come back | It shows once, on the first power-on after registering | Register the device again to see it again |
 
 ## The device
@@ -111,11 +112,11 @@ All settings come from the environment. README.md has the full list.
 
 | Variable | Use |
 |---|---|
-| `RUST_LOG=info,tower_http=debug` | Logs every request. **Not in production:** the log would then hold the `/admin?token=…` address |
+| `RUST_LOG=info,tower_http=debug` | Logs every request, with its address. Noisy: for a short look, not for leaving on |
 | `PULSEBOARD_REFRESH_SECONDS=60` | Devices check in every minute instead of every ten. Anything lower is treated as 60 |
 | `PULSEBOARD_BIND=0.0.0.0:8080` | Lets a device on your Wi-Fi reach a server on your Mac. The default only listens to the Mac itself |
 | `PULSEBOARD_DB=<file>` | Use a scratch database and leave the real one alone |
-| `PULSEBOARD_ADMIN_TOKEN=<anything>` | Turns on `/admin` locally: `http://127.0.0.1:8080/admin?token=<anything>` |
+| `PULSEBOARD_ADMIN_TOKEN=<anything>` | Turns on `/admin` locally. Open `http://127.0.0.1:8080/admin` and type the same value to sign in |
 
 ### Commands for looking
 
@@ -137,7 +138,7 @@ With `cargo`, put the command after `--`. On Fly, run it with
 | Address | Use |
 |---|---|
 | `/healthz` | Answers `ok`. Is the server up? On Fly it also wakes a sleeping machine |
-| `/admin?token=<admin token>` | One row per device. Updates itself every 30 seconds |
+| `/admin` | One row per device. Sign in with the admin token; it lasts a week. Updates itself every 30 seconds |
 | `POST /connectiontest` | Only writes "connection test received" to the log. For the firmware's connection-test option |
 
 ### The device's check-in history

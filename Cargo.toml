@@ -10,7 +10,7 @@ edition = "2024"
 # to real backends — see the TODOs in devices/repo.rs and data/.
 [dependencies]
 axum = { version = "0.8", features = ["form", "query"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
 tower-http = { version = "0.6", features = ["trace"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

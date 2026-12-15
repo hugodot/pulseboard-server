@@ -1,7 +1,7 @@
 //! The smaller tables: encrypted credentials, metric snapshots, source
 //! status, settings links and OAuth hand-offs.
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use sqlx::{Row, SqlitePool};
 
 use super::{parse_ts, ts};
@@ -223,6 +223,53 @@ pub async fn source_status(pool: &SqlitePool, shop_id: i64, source: &str) -> Res
         .find(|s| s.source == source))
 }
 
+// ---- Signing in to /admin --------------------------------------------------
+
+// How long a sign-in to /admin lasts.
+pub const ADMIN_SESSION_DAYS: i64 = 7;
+
+// Start a session for someone who has just given the admin token. Returns
+// the value for their cookie. Only its hash is kept, next to a hash of the
+// token it was made under: change the token and every session ends.
+pub async fn create_admin_session(pool: &SqlitePool, admin_token: &str, now: DateTime<Utc>) -> Result<String> {
+    // Clear out the ones that have run out, while we are here.
+    sqlx::query("DELETE FROM admin_sessions WHERE expires_at <= ?")
+        .bind(ts(now))
+        .execute(pool)
+        .await?;
+    let value = token::generate();
+    sqlx::query("INSERT INTO admin_sessions (session_hash, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)")
+        .bind(token::hash(&value))
+        .bind(token::hash(admin_token))
+        .bind(ts(now))
+        .bind(ts(now + Duration::days(ADMIN_SESSION_DAYS)))
+        .execute(pool)
+        .await?;
+    Ok(value)
+}
+
+// Is this cookie value a session that still counts: known, not run out, and
+// made under the admin token that is set now?
+pub async fn admin_session_is_live(pool: &SqlitePool, value: &str, admin_token: &str, now: DateTime<Utc>) -> Result<bool> {
+    let row: Option<(String,)> = sqlx::query_as("SELECT expires_at FROM admin_sessions WHERE session_hash = ? AND token_hash = ?")
+        .bind(token::hash(value))
+        .bind(token::hash(admin_token))
+        .fetch_optional(pool)
+        .await?;
+    Ok(row
+        .and_then(|(expires,)| parse_ts(&expires))
+        .is_some_and(|expires| expires > now))
+}
+
+// Sign out: forget the session.
+pub async fn end_admin_session(pool: &SqlitePool, value: &str) -> Result<()> {
+    sqlx::query("DELETE FROM admin_sessions WHERE session_hash = ?")
+        .bind(token::hash(value))
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 // ---- Settings links --------------------------------------------------------
 
 // Make a new link token for a shop's settings page. Returned once.
@@ -304,6 +351,72 @@ mod tests {
             .await
             .unwrap();
         (pool, shop.id)
+    }
+
+    #[tokio::test]
+    async fn admin_sessions_last_a_week_and_die_with_the_token() {
+        let pool = db::open(":memory:").await.unwrap();
+        let now = parse_ts("2026-12-15T04:00:00Z").unwrap();
+        let cookie = create_admin_session(&pool, "the-admin-token", now)
+            .await
+            .unwrap();
+        assert_eq!(cookie.len(), 64);
+        // The database holds neither the cookie's value nor the token.
+        let (stored,): (String,) = sqlx::query_as("SELECT session_hash || token_hash FROM admin_sessions")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert!(!stored.contains(&cookie) && !stored.contains("the-admin-token"));
+
+        let later = |days: i64| now + Duration::days(days);
+        assert!(
+            admin_session_is_live(&pool, &cookie, "the-admin-token", now)
+                .await
+                .unwrap()
+        );
+        assert!(
+            admin_session_is_live(&pool, &cookie, "the-admin-token", later(6))
+                .await
+                .unwrap()
+        );
+        // It has run out.
+        assert!(
+            !admin_session_is_live(&pool, &cookie, "the-admin-token", later(7))
+                .await
+                .unwrap()
+        );
+        // The token was changed.
+        assert!(
+            !admin_session_is_live(&pool, &cookie, "a-new-admin-token", now)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !admin_session_is_live(&pool, "made-up", "the-admin-token", now)
+                .await
+                .unwrap()
+        );
+
+        // Signed out.
+        end_admin_session(&pool, &cookie).await.unwrap();
+        assert!(
+            !admin_session_is_live(&pool, &cookie, "the-admin-token", now)
+                .await
+                .unwrap()
+        );
+
+        // Signing in again clears out the ones that have run out.
+        create_admin_session(&pool, "the-admin-token", now)
+            .await
+            .unwrap();
+        create_admin_session(&pool, "the-admin-token", now + Duration::days(8))
+            .await
+            .unwrap();
+        let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM admin_sessions")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(count, 1);
     }
 
     #[tokio::test]

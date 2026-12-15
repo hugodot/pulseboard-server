@@ -139,6 +139,20 @@ shop and keeps its token.
 [DEBUGGING.md](DEBUGGING.md) lists every debug setting for the server and the
 device, and what the usual symptoms mean.
 
+## The admin page
+
+`/admin` has one row per device: its shop, last check-in, battery, signal,
+firmware and current screen. It flags a device that has been silent for over
+2 hours or is under 20% battery, and updates itself every 30 seconds.
+
+To open it, sign in with the admin token (`PULSEBOARD_ADMIN_TOKEN`). The
+sign-in page has one box. A sign-in lasts a week, "Sign out" ends it, and
+changing the token signs everyone out. The token is never part of the
+address. With no token set there is no admin page.
+
+A tool sends the token in an `Authorization: Bearer` header instead. That is
+how `tools/provision.py` registers devices.
+
 ## Settings
 
 Read from the environment at start. None is needed to run on your desk.
@@ -149,7 +163,7 @@ Read from the environment at start. None is needed to run on your desk.
 | `PULSEBOARD_DB` | `pulseboard.db` | The SQLite file. |
 | `PULSEBOARD_MASTER_KEY` | none | 64 hex characters. Encrypts stored credentials. Needed to connect any account. |
 | `PULSEBOARD_PUBLIC_URL` | `http://<bind>` | How the outside reaches the server. Used in settings links, OAuth and firmware addresses. |
-| `PULSEBOARD_ADMIN_TOKEN` | none | Password for `/admin`, and for registering devices from `tools/provision.py`. Unset means neither works. |
+| `PULSEBOARD_ADMIN_TOKEN` | none | The password for signing in to `/admin`, and what `tools/provision.py` uses to register devices. Unset means neither works. |
 | `PULSEBOARD_REFRESH_SECONDS` | `600` | How long a device sleeps between updates. |
 | `PULSEBOARD_FIRMWARE_DIR` | `firmware` | Folder of firmware images for over-the-air updates. |
 | `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` | none | Lets shops connect Shopify, for conversion. |
@@ -226,7 +240,7 @@ reads a snapshot and draws. It never waits on anything outside.
 | `src/http/screen.rs` | `GET /devices/screen`: the device's one request |
 | `src/registration.rs` | Registering a device with a shop: the one way a device gets a token |
 | `src/http/firmware.rs` | Firmware downloads |
-| `src/http/admin.rs` | `/admin`: one row per device; the open page updates itself every 30 seconds. `POST /admin/devices`: register a device, for the bench tool |
+| `src/http/admin.rs` | `/admin`: one row per device; the open page updates itself every 30 seconds. Signing in and out (`/admin/login`, `/admin/logout`). `POST /admin/devices`: register a device, for the bench tool |
 | `src/http/settings.rs`, `oauth.rs` | The owner's settings page and the Shopify connection |
 | `src/show.rs` | Which screen a device gets, and drawing it from a snapshot |
 | `src/sleep.rs`, `src/ota.rs` | Quiet hours; firmware rollouts |

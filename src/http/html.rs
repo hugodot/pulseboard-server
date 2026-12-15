@@ -32,7 +32,7 @@ p, li { margin: 0.4em 0; }
 .warn { color: var(--warn); font-weight: 600; }
 .note { padding: 10px 12px; border: 2px solid var(--ink); margin: 12px 0; }
 label { display: block; margin: 0.7em 0 0.2em; }
-input[type=text], input[type=number], input[type=time] {
+input[type=text], input[type=number], input[type=time], input[type=password] {
   width: 100%; max-width: 16em; padding: 8px; font: inherit; color: inherit; background: var(--paper);
   border: 1px solid var(--soft); border-radius: 4px; }
 button { padding: 10px 16px; font: inherit; font-weight: 600; color: var(--paper); background: var(--ink);

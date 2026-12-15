@@ -27,6 +27,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0003_manual_registration",
         include_str!("../../migrations/0003_manual_registration.sql"),
     ),
+    (
+        "0004_admin_sessions",
+        include_str!("../../migrations/0004_admin_sessions.sql"),
+    ),
 ];
 
 // Open (and create) the database at `path`. `:memory:` gives a private

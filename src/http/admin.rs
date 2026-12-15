@@ -1,13 +1,17 @@
 //! `/admin`: one row per device, for answering "are the screens still
 //! plugged in?", and `POST /admin/devices`, which registers a device with a
 //! shop for the bench tool. Both behind the admin token.
+//!
+//! A person signs in at `/admin/login`: one box, the admin token. They get a
+//! cookie for a week, so the token is never in an address. A tool sends the
+//! token in the `Authorization` header instead.
 
 use std::collections::HashMap;
 
-use axum::Json;
-use axum::extract::{Query, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::Html;
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::{Form, Json};
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
@@ -98,45 +102,139 @@ pub fn ago(now: DateTime<Utc>, at: DateTime<Utc>) -> String {
     }
 }
 
-fn authorised(state: &AppState, query: &HashMap<String, String>, headers: &HeaderMap) -> AppResult<()> {
-    // No admin token set: there is no admin page.
-    let expected = state
+// The cookie a signed-in browser carries.
+const COOKIE: &str = "pulseboard_admin";
+// A wrong token costs this long, which makes guessing slow.
+const WRONG_TOKEN_DELAY: std::time::Duration = std::time::Duration::from_secs(1);
+
+// The admin token. With none set there is no admin page at all: "not found".
+fn admin_token(state: &AppState) -> AppResult<&str> {
+    state
         .config
         .admin_token
         .as_deref()
-        .ok_or(AppError::NotFound)?;
-    let from_header = headers
-        .get("authorization")
+        .ok_or(AppError::NotFound)
+}
+
+// A tool proves itself with the token in the Authorization header.
+fn has_token(state: &AppState, headers: &HeaderMap) -> AppResult<bool> {
+    let expected = admin_token(state)?;
+    let given = headers
+        .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "));
-    let given = query
-        .get("token")
-        .map(String::as_str)
-        .or(from_header)
+        .and_then(|v| v.strip_prefix("Bearer "))
         .unwrap_or_default();
-    if constant_time_eq(given, expected) {
-        Ok(())
-    } else {
-        Err(AppError::Unauthorized)
+    Ok(constant_time_eq(given, expected))
+}
+
+// The value of our cookie, if the browser sent one.
+fn session_cookie(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .find_map(|pair| pair.trim().strip_prefix(COOKIE)?.strip_prefix('='))
+}
+
+// A person proves themselves with the cookie they got when they signed in.
+async fn signed_in(state: &AppState, headers: &HeaderMap) -> AppResult<bool> {
+    let token = admin_token(state)?;
+    match session_cookie(headers) {
+        Some(value) => Ok(store::admin_session_is_live(&state.db, value, token, state.clock.now()).await?),
+        None => Ok(false),
     }
+}
+
+// The Set-Cookie line. Scripts cannot read the cookie, other sites cannot
+// send it with a form, and over https it is never sent in the clear.
+fn cookie_line(state: &AppState, value: &str, seconds: i64) -> String {
+    let secure = if state.config.public_url.starts_with("https://") {
+        "; Secure"
+    } else {
+        ""
+    };
+    format!("{COOKIE}={value}; Path=/admin; Max-Age={seconds}; HttpOnly; SameSite=Lax{secure}")
+}
+
+// Admin pages change by the minute and sit behind a sign-in: never cached.
+fn fresh(response: impl IntoResponse) -> Response {
+    ([(header::CACHE_CONTROL, "no-store")], response).into_response()
+}
+
+fn sign_in_html(problem: Option<&str>) -> Html<String> {
+    let mut body = String::from("<h1>Pulseboard admin</h1>");
+    if let Some(text) = problem {
+        body += &format!("<p class=\"note warn\">{}</p>", escape(text));
+    }
+    body += "<form method=\"post\" action=\"/admin/login\" id=\"signin\">\
+             <label for=\"token\">Admin token</label>\
+             <input type=\"password\" id=\"token\" name=\"token\" autocomplete=\"current-password\" autofocus required>\
+             <div class=\"save\"><button type=\"submit\">Sign in</button></div></form>";
+    html::page("Pulseboard admin", false, &body)
+}
+
+// `GET /admin/login`: the sign-in page. One box.
+pub async fn login_page(State(state): State<AppState>, headers: HeaderMap) -> AppResult<Response> {
+    if signed_in(&state, &headers).await? {
+        return Ok(Redirect::to("/admin").into_response());
+    }
+    Ok(fresh(sign_in_html(None)))
+}
+
+#[derive(Deserialize)]
+pub struct SignIn {
+    pub token: String,
+}
+
+// `POST /admin/login`: check the token and start a session.
+pub async fn login(State(state): State<AppState>, Form(form): Form<SignIn>) -> AppResult<Response> {
+    let expected = admin_token(&state)?;
+    if !constant_time_eq(form.token.trim(), expected) {
+        tracing::warn!("a wrong admin token was tried at /admin/login");
+        tokio::time::sleep(WRONG_TOKEN_DELAY).await;
+        return Ok(fresh((
+            StatusCode::UNAUTHORIZED,
+            sign_in_html(Some("That is not the admin token.")),
+        )));
+    }
+    let value = store::create_admin_session(&state.db, expected, state.clock.now()).await?;
+    let cookie = cookie_line(&state, &value, store::ADMIN_SESSION_DAYS * 24 * 60 * 60);
+    tracing::info!("someone signed in to /admin");
+    Ok(([(header::SET_COOKIE, cookie)], Redirect::to("/admin")).into_response())
+}
+
+// `POST /admin/logout`: end the session and take the cookie back.
+pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> AppResult<Response> {
+    admin_token(&state)?;
+    if let Some(value) = session_cookie(&headers) {
+        store::end_admin_session(&state.db, value).await?;
+    }
+    Ok((
+        [(header::SET_COOKIE, cookie_line(&state, "", 0))],
+        Redirect::to("/admin/login"),
+    )
+        .into_response())
 }
 
 // How often the open page fetches a fresh copy of itself.
 pub const LIVE_SECONDS: u32 = 30;
 
 // Keeps the admin page current without a reload. Every LIVE_SECONDS it
-// fetches this same address again (the token is already in it), and swaps in
-// the new device table. It rests while the tab is in the background and
-// catches up when the tab is looked at again. If the server cannot be
-// reached it says so, and keeps showing the last table it got.
+// fetches this same address again (the browser sends the sign-in cookie),
+// and swaps in the new device table. It rests while the tab is in the
+// background and catches up when the tab is looked at again. If the server
+// cannot be reached it says so, and keeps showing the last table it got. If
+// the sign-in has run out, the answer is the sign-in page: it goes there.
 const LIVE_SCRIPT: &str = "<script>(function(){\
 var every=30000,last=0,busy=false;\
 function say(t,bad){var e=document.getElementById('live');if(e){e.textContent=t;e.className=bad?'warn':'soft';}}\
 function tick(){if(busy||document.hidden)return;busy=true;\
 fetch(location.href,{cache:'no-store',credentials:'same-origin'})\
 .then(function(r){if(!r.ok)throw new Error(r.status);return r.text();})\
-.then(function(h){var d=new DOMParser().parseFromString(h,'text/html').getElementById('devices'),\
-c=document.getElementById('devices');if(!d||!c)throw new Error('page');c.innerHTML=d.innerHTML;last=Date.now();\
+.then(function(h){var p=new DOMParser().parseFromString(h,'text/html'),d=p.getElementById('devices'),\
+c=document.getElementById('devices');if(!d&&p.getElementById('signin')){location.href='/admin/login';return;}\
+if(!d||!c)throw new Error('page');c.innerHTML=d.innerHTML;last=Date.now();\
 say('Up to date at '+new Date().toLocaleTimeString()+'. This page updates itself every 30 seconds.',false);})\
 .catch(function(){say('Could not reach the server just now. Showing the last update; trying again.',true);})\
 .then(function(){busy=false;});}\
@@ -153,7 +251,10 @@ pub async fn page_html(state: &AppState) -> Result<Html<String>> {
 
     // Everything inside #devices is replaced by the page's own script each
     // time it asks for a fresh copy. The heading and the "live" line stay.
-    let mut body = String::from("<h1>Pulseboard devices</h1><p class=\"soft\" id=\"live\">This page updates itself.</p><div id=\"devices\">");
+    let mut body = String::from(
+        "<form method=\"post\" action=\"/admin/logout\" style=\"float:right\"><button class=\"small\" type=\"submit\">Sign out</button></form>\
+         <h1>Pulseboard devices</h1><p class=\"soft\" id=\"live\">This page updates itself.</p><div id=\"devices\">",
+    );
     body += &format!(
         "<p>{} devices. <span class=\"{}\">{silent} silent for over {SILENT_AFTER_HOURS} hours.</span> \
          <span class=\"{}\">{low} under {LOW_BATTERY_PERCENT}% battery.</span></p>",
@@ -240,9 +341,13 @@ pub async fn page_html(state: &AppState) -> Result<Html<String>> {
     Ok(html::page("Pulseboard devices", true, &body))
 }
 
-pub async fn page(State(state): State<AppState>, Query(query): Query<HashMap<String, String>>, headers: HeaderMap) -> AppResult<Html<String>> {
-    authorised(&state, &query, &headers)?;
-    Ok(page_html(&state).await?)
+// `GET /admin`. A browser that has not signed in is sent to the sign-in page.
+// The token in the address (`?token=`) no longer opens it.
+pub async fn page(State(state): State<AppState>, headers: HeaderMap) -> AppResult<Response> {
+    if has_token(&state, &headers)? || signed_in(&state, &headers).await? {
+        return Ok(fresh(page_html(&state).await?));
+    }
+    Ok(Redirect::to("/admin/login").into_response())
 }
 
 // What the bench tool sends to register the device plugged in to it.
@@ -269,9 +374,11 @@ pub struct RegisteredDevice {
 // shop and hand back its token, once. `tools/provision.py` calls this and
 // writes the token straight onto the device.
 pub async fn register_device(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<RegisterDevice>) -> AppResult<(StatusCode, Json<RegisteredDevice>)> {
-    // The admin token goes in the Authorization header here, never in the
-    // address, where it would end up in logs.
-    authorised(&state, &HashMap::new(), &headers)?;
+    // A tool, so the token itself, in the Authorization header. A browser's
+    // sign-in cookie does not count here.
+    if !has_token(&state, &headers)? {
+        return Err(AppError::Unauthorized);
+    }
     let done = registration::register(&state, &request.device_id, &request.shop).await?;
     Ok((
         StatusCode::CREATED,

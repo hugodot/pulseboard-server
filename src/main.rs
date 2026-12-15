@@ -48,8 +48,11 @@ async fn serve(state: AppState) -> pulseboardserver::error::Result<()> {
     if config.master_key.is_none() {
         tracing::warn!("PULSEBOARD_MASTER_KEY is not set: accounts cannot be connected");
     }
-    if config.admin_token.is_none() {
-        tracing::warn!("PULSEBOARD_ADMIN_TOKEN is not set: there is no /admin page, and devices can only be registered with the `device register` command");
+    match config.admin_token.as_deref() {
+        None => tracing::warn!("PULSEBOARD_ADMIN_TOKEN is not set: there is no /admin page, and devices can only be registered with the `device register` command"),
+        // It is the password for /admin and lets its holder register devices.
+        Some(token) if token.len() < 24 => tracing::warn!("PULSEBOARD_ADMIN_TOKEN is short. Use a long random one: openssl rand -hex 24"),
+        Some(_) => {}
     }
 
     // Work the numbers out once before the first device asks, then keep

@@ -26,6 +26,8 @@ pub fn router(state: AppState) -> Router {
         .route("/firmware/{file}", get(firmware::firmware))
         // Us.
         .route("/admin", get(admin::page))
+        .route("/admin/login", get(admin::login_page).post(admin::login))
+        .route("/admin/logout", post(admin::logout))
         .route("/admin/devices", post(admin::register_device))
         // The shop owner, by a link we send them.
         .route("/s/{link}", get(settings::page).post(settings::save))

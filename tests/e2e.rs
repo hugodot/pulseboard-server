@@ -90,6 +90,21 @@ impl Server {
         }
     }
 
+    // Sign in to /admin the way a person does, and return the cookie header
+    // their browser would send from then on.
+    async fn sign_in(&self) -> String {
+        let reply = self
+            .http
+            .post(format!("{}/admin/login", self.base))
+            .form(&[("token", "admin-test-token")])
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(reply.status(), 303);
+        let set = header(&reply, "set-cookie").to_string();
+        set.split(';').next().unwrap().to_string()
+    }
+
     async fn shop(&self) -> Shop {
         shops::require(&self.state.db, SHOP).await.unwrap()
     }
@@ -833,32 +848,18 @@ async fn an_example_connection_adds_conversion() {
 async fn the_admin_page_lists_devices_and_flags_the_quiet_ones() {
     let server = Server::start(Config::for_tests(), false).await;
     let token = server.register_unit().await;
-    let admin = |token: &'static str| {
-        server
-            .http
-            .get(format!("{}/admin?token={token}", server.base))
-            .send()
-    };
-
-    assert_eq!(admin("wrong").await.unwrap().status(), 401);
-    assert_eq!(
+    let cookie = server.sign_in().await;
+    // The page, as a signed-in browser gets it.
+    let admin = || {
         server
             .http
             .get(format!("{}/admin", server.base))
+            .header("Cookie", &cookie)
             .send()
-            .await
-            .unwrap()
-            .status(),
-        401
-    );
+    };
 
     // Provisioned but never seen: flagged.
-    let html = admin("admin-test-token")
-        .await
-        .unwrap()
-        .text()
-        .await
-        .unwrap();
+    let html = admin().await.unwrap().text().await.unwrap();
     assert!(
         html.contains(MAC) && html.contains("Tidebreak Outfitters") && html.contains("never"),
         "{html}"
@@ -883,12 +884,7 @@ async fn the_admin_page_lists_devices_and_flags_the_quiet_ones() {
     );
 
     server.wake(&token, "timer", None, "0.2.0").await;
-    let html = admin("admin-test-token")
-        .await
-        .unwrap()
-        .text()
-        .await
-        .unwrap();
+    let html = admin().await.unwrap().text().await.unwrap();
     assert!(
         html.contains("78% (3984 mV)") && html.contains("-61 dBm") && html.contains("0.2.0"),
         "{html}"
@@ -902,12 +898,7 @@ async fn the_admin_page_lists_devices_and_flags_the_quiet_ones() {
     server
         .clock
         .set(seed::now(chrono_tz::America::New_York) + Duration::hours(3));
-    let html = admin("admin-test-token")
-        .await
-        .unwrap()
-        .text()
-        .await
-        .unwrap();
+    let html = admin().await.unwrap().text().await.unwrap();
     assert!(
         html.contains("1 silent") && html.contains("3 h ago"),
         "{html}"
@@ -940,6 +931,182 @@ async fn the_admin_page_lists_devices_and_flags_the_quiet_ones() {
             .status(),
         404
     );
+}
+
+#[tokio::test]
+async fn signing_in_to_the_admin_page() {
+    let server = Server::start(Config::for_tests(), true).await;
+    server.register_unit().await;
+    let get = |path: &'static str, cookie: Option<String>| {
+        let mut request = server.http.get(format!("{}{path}", server.base));
+        if let Some(cookie) = cookie {
+            request = request.header("Cookie", cookie);
+        }
+        request.send()
+    };
+    let sign_in_with = |token: &'static str| {
+        server
+            .http
+            .post(format!("{}/admin/login", server.base))
+            .form(&[("token", token)])
+            .send()
+    };
+
+    // Not signed in: sent to the sign-in page, which is one password box.
+    let r = get("/admin", None).await.unwrap();
+    assert_eq!(
+        (r.status().as_u16(), header(&r, "location")),
+        (303, "/admin/login")
+    );
+    let page = get("/admin/login", None).await.unwrap();
+    assert_eq!(page.status(), 200);
+    assert_eq!(header(&page, "cache-control"), "no-store");
+    let html = page.text().await.unwrap();
+    assert!(
+        html.contains("id=\"signin\"") && html.contains("type=\"password\"") && html.contains("name=\"token\""),
+        "{html}"
+    );
+    assert_eq!(html.matches("<input").count(), 1, "one box: {html}");
+    assert!(
+        !html.contains(MAC),
+        "nothing about devices before signing in"
+    );
+
+    // The token in the address no longer opens the page.
+    let r = get("/admin?token=admin-test-token", None).await.unwrap();
+    assert_eq!(
+        (r.status().as_u16(), header(&r, "location")),
+        (303, "/admin/login")
+    );
+
+    // A wrong token: told so, no cookie.
+    let r = sign_in_with("not-the-token").await.unwrap();
+    assert_eq!(r.status(), 401);
+    assert!(r.headers().get("set-cookie").is_none());
+    assert!(
+        r.text()
+            .await
+            .unwrap()
+            .contains("That is not the admin token.")
+    );
+
+    // The right token: a cookie scripts cannot read, kept to /admin, for a week.
+    let r = sign_in_with("admin-test-token").await.unwrap();
+    assert_eq!(
+        (r.status().as_u16(), header(&r, "location")),
+        (303, "/admin")
+    );
+    let set = header(&r, "set-cookie").to_string();
+    for part in [
+        "pulseboard_admin=",
+        "Path=/admin",
+        "HttpOnly",
+        "SameSite=Lax",
+        "Secure",
+        "Max-Age=604800",
+    ] {
+        assert!(set.contains(part), "{part} missing from {set}");
+    }
+    assert!(
+        !set.contains("admin-test-token"),
+        "the cookie is not the token"
+    );
+    let cookie = set.split(';').next().unwrap().to_string();
+
+    // Signed in: the page, with a way out. The sign-in page sends you on.
+    let r = get("/admin", Some(cookie.clone())).await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(header(&r, "cache-control"), "no-store");
+    let html = r.text().await.unwrap();
+    assert!(
+        html.contains(MAC) && html.contains("action=\"/admin/logout\""),
+        "{html}"
+    );
+    let r = get("/admin/login", Some(cookie.clone())).await.unwrap();
+    assert_eq!(
+        (r.status().as_u16(), header(&r, "location")),
+        (303, "/admin")
+    );
+    // Other cookies beside ours do not confuse it; a made-up value does not work.
+    let r = get("/admin", Some(format!("theme=dark; {cookie}; other=1")))
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+    let r = get("/admin", Some("pulseboard_admin=made-up".into()))
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 303);
+
+    // The cookie does not register devices: that takes the token itself.
+    let r = server
+        .http
+        .post(format!("{}/admin/devices", server.base))
+        .header("Cookie", &cookie)
+        .json(&serde_json::json!({ "device_id": "AA:BB:CC:DD:EE:09", "shop": SHOP }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 401);
+    // A tool can still read the page with the token in a header.
+    let r = server
+        .http
+        .get(format!("{}/admin", server.base))
+        .header("Authorization", "Bearer admin-test-token")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 200);
+
+    // A week later the sign-in has run out.
+    server
+        .clock
+        .set(seed::now(chrono_tz::America::New_York) + Duration::days(6));
+    assert_eq!(
+        get("/admin", Some(cookie.clone())).await.unwrap().status(),
+        200
+    );
+    server
+        .clock
+        .set(seed::now(chrono_tz::America::New_York) + Duration::days(7));
+    assert_eq!(
+        get("/admin", Some(cookie.clone())).await.unwrap().status(),
+        303
+    );
+
+    // Signing out ends the session and takes the cookie back.
+    server.clock.set(seed::now(chrono_tz::America::New_York));
+    let cookie = server.sign_in().await;
+    assert_eq!(
+        get("/admin", Some(cookie.clone())).await.unwrap().status(),
+        200
+    );
+    let r = server
+        .http
+        .post(format!("{}/admin/logout", server.base))
+        .header("Cookie", &cookie)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        (r.status().as_u16(), header(&r, "location")),
+        (303, "/admin/login")
+    );
+    assert!(header(&r, "set-cookie").contains("Max-Age=0"));
+    assert_eq!(get("/admin", Some(cookie)).await.unwrap().status(), 303);
+
+    // With no admin token set there is no sign-in page either.
+    let mut config = Config::for_tests();
+    config.admin_token = None;
+    let closed = Server::start(config, true).await;
+    for path in ["/admin", "/admin/login"] {
+        let r = closed
+            .http
+            .get(format!("{}{path}", closed.base))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r.status(), 404, "{path}");
+    }
 }
 
 #[tokio::test]

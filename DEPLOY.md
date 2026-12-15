@@ -29,7 +29,7 @@ All settings come from the environment.
 |---|---|---|
 | `PULSEBOARD_PUBLIC_URL` | Yes | `https://api.pulseboard.example`. Used in settings links, OAuth and firmware addresses. |
 | `PULSEBOARD_MASTER_KEY` | Yes | 64 hex characters. Make one with `openssl rand -hex 32`. **Secret.** |
-| `PULSEBOARD_ADMIN_TOKEN` | Yes | Password for `/admin`. Make one with `openssl rand -hex 24`. **Secret.** |
+| `PULSEBOARD_ADMIN_TOKEN` | Yes | The password you type to sign in to `/admin`, and what the bench tool uses to register devices. Make one with `openssl rand -hex 24`. **Secret.** |
 | `PULSEBOARD_BIND` | | Default `127.0.0.1:8080`. The Docker image uses `0.0.0.0:8080`. |
 | `PULSEBOARD_DB` | | Default `pulseboard.db`. The Docker image uses `/data/pulseboard.db`. |
 | `PULSEBOARD_FIRMWARE_DIR` | | Default `firmware`. The Docker image uses `/data/firmware`. |
@@ -251,5 +251,7 @@ pulseboardserver shop add tidebreak-outfitters.myshopify.com \
 pulseboardserver settings-link tidebreak-outfitters.myshopify.com
 ```
 
-Then open `https://api.pulseboard.example/admin?token=<admin token>`.
+Then open `https://api.pulseboard.example/admin` and sign in with the admin
+token. It goes in the one box on the sign-in page, never in the address. A
+sign-in lasts a week; changing the token signs everyone out.
 ONBOARDING.md has the full checklist for a new shop.
