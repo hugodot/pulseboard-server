@@ -10,10 +10,7 @@ use crate::error::{AppError, AppResult};
 use crate::ota;
 use crate::state::AppState;
 
-pub async fn firmware(
-    State(state): State<AppState>,
-    Path(file): Path<String>,
-) -> AppResult<Response> {
+pub async fn firmware(State(state): State<AppState>, Path(file): Path<String>) -> AppResult<Response> {
     // This check is also what keeps the path inside the firmware folder.
     if ota::version_of_file(&file).is_none() {
         return Err(AppError::NotFound);

@@ -9,12 +9,12 @@ pub enum Error {
     Db(sqlx::Error),
     Io(std::io::Error),
     Json(serde_json::Error),
-    /// A call to an outside service failed. The message never holds a secret.
+    // A call to an outside service failed. The message never holds a secret.
     Upstream(String),
-    /// The caller asked for something that cannot be: a bad argument, a
-    /// missing shop.
+    // The caller asked for something that cannot be: a bad argument, a
+    // missing shop.
     Invalid(String),
-    /// Encryption or decryption failed, or the master key is missing.
+    // Encryption or decryption failed, or the master key is missing.
     Crypto(String),
 }
 
@@ -60,18 +60,18 @@ pub fn invalid(message: impl Into<String>) -> Error {
     Error::Invalid(message.into())
 }
 
-/// The one error type handlers return. Bodies are terse: the device never
-/// reads them.
+// The one error type handlers return. Bodies are terse: the device never
+// reads them.
 #[derive(Debug)]
 pub enum AppError {
-    /// Malformed or missing required headers/body.
+    // Malformed or missing required headers/body.
     BadRequest(String),
-    /// Unknown, revoked, or missing token. Protocol: the device shows "Needs
-    /// our help".
+    // Unknown, revoked, or missing token. Protocol: the device shows "Needs
+    // our help".
     Unauthorized,
-    /// Route or resource not found.
+    // Route or resource not found.
     NotFound,
-    /// Anything unexpected. The device counts a failure and retries sooner.
+    // Anything unexpected. The device counts a failure and retries sooner.
     Internal(String),
 }
 

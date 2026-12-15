@@ -1,0 +1,15 @@
+# House style: a function's arguments stay on one line with its name.
+#
+# rustfmt has no switch for that alone. It breaks a signature when the line
+# would pass max_width, so max_width is raised to fit the longest one. The
+# other limits below are pinned at rustfmt's usual values, so calls, chains,
+# struct literals and arrays keep the shape they had at 100 columns.
+max_width = 180
+fn_call_width = 60
+attr_fn_like_width = 70
+struct_lit_width = 18
+struct_variant_width = 35
+array_width = 60
+chain_width = 60
+single_line_if_else_max_width = 50
+single_line_let_else_max_width = 50

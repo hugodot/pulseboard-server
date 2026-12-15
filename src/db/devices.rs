@@ -9,14 +9,14 @@ use crate::token;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeviceState {
-    /// Registered with a shop; shows that shop's screens.
+    // Registered with a shop; shows that shop's screens.
     Registered,
-    /// Its token no longer works. The device gets `401`.
+    // Its token no longer works. The device gets `401`.
     Revoked,
 }
 
 impl DeviceState {
-    /// As stored. `paired` is the name from when devices paired themselves.
+    // As stored. `paired` is the name from when devices paired themselves.
     pub fn as_str(self) -> &'static str {
         match self {
             DeviceState::Registered => "paired",
@@ -24,7 +24,7 @@ impl DeviceState {
         }
     }
 
-    /// As shown to people.
+    // As shown to people.
     pub fn label(self) -> &'static str {
         match self {
             DeviceState::Registered => "registered",
@@ -32,7 +32,7 @@ impl DeviceState {
         }
     }
 
-    /// Anything unknown counts as revoked: it is the state that shows nothing.
+    // Anything unknown counts as revoked: it is the state that shows nothing.
     fn parse(text: &str) -> Self {
         match text {
             "paired" => DeviceState::Registered,
@@ -41,7 +41,7 @@ impl DeviceState {
     }
 }
 
-/// What a device reports about itself on each screen request.
+// What a device reports about itself on each screen request.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Telemetry {
     pub firmware: Option<String>,
@@ -55,7 +55,7 @@ pub struct Telemetry {
 #[derive(Clone, Debug)]
 pub struct Device {
     pub id: i64,
-    /// Wi-Fi MAC, the device's permanent ID.
+    // Wi-Fi MAC, the device's permanent ID.
     pub mac: String,
     pub token_hash: String,
     pub shop_id: Option<i64>,
@@ -93,7 +93,7 @@ fn from_row(row: &sqlx::sqlite::SqliteRow) -> Device {
     }
 }
 
-/// `aa-bb-cc-dd-ee-ff` or `AABBCCDDEEFF` -> `AA:BB:CC:DD:EE:FF`.
+// `aa-bb-cc-dd-ee-ff` or `AABBCCDDEEFF` -> `AA:BB:CC:DD:EE:FF`.
 pub fn normalize_mac(mac: &str) -> Result<String> {
     let hex: String = mac
         .chars()
@@ -132,16 +132,14 @@ pub async fn by_id(pool: &SqlitePool, id: i64) -> Result<Option<Device>> {
     Ok(row.as_ref().map(from_row))
 }
 
-/// Find a device by its ID (MAC). If a MAC has several records, the newest
-/// one that still works wins.
+// Find a device by its ID (MAC). If a MAC has several records, the newest
+// one that still works wins.
 pub async fn find(pool: &SqlitePool, ident: &str) -> Result<Device> {
     let mac = normalize_mac(ident.trim())?;
-    let row = sqlx::query(
-        "SELECT * FROM devices WHERE mac = ? ORDER BY (state = 'revoked'), id DESC LIMIT 1",
-    )
-    .bind(&mac)
-    .fetch_optional(pool)
-    .await?;
+    let row = sqlx::query("SELECT * FROM devices WHERE mac = ? ORDER BY (state = 'revoked'), id DESC LIMIT 1")
+        .bind(&mac)
+        .fetch_optional(pool)
+        .await?;
     row.as_ref()
         .map(from_row)
         .ok_or_else(|| invalid(format!("no device is registered as {mac}")))
@@ -154,33 +152,32 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Device>> {
     Ok(rows.iter().map(from_row).collect())
 }
 
-/// What registering a device gives back.
+// What registering a device gives back.
 #[derive(Debug)]
 pub struct NewDevice {
     pub device: Device,
-    /// The device's token. This is the only time it exists outside the
-    /// device: only its hash is kept.
+    // The device's token. This is the only time it exists outside the
+    // device: only its hash is kept.
     pub token: String,
-    /// The device was registered before. Its old token no longer works.
+    // The device was registered before. Its old token no longer works.
     pub replaced: bool,
 }
 
-/// Register a device with a shop: make its record and its token. This is
-/// the only way a device gets a token.
-///
-/// Registering a device again gives it a new token and revokes the old
-/// record, which is what re-provisioning a unit needs.
+// Register a device with a shop: make its record and its token. This is
+// the only way a device gets a token.
+//
+// Registering a device again gives it a new token and revokes the old
+// record, which is what re-provisioning a unit needs.
 pub async fn register(pool: &SqlitePool, mac: &str, shop_id: i64) -> Result<NewDevice> {
     let mac = normalize_mac(mac)?;
     let token = token::generate();
     let token_hash = token::hash(&token);
     let mut tx = pool.begin().await?;
-    let revoked =
-        sqlx::query("UPDATE devices SET state = 'revoked' WHERE mac = ? AND state != 'revoked'")
-            .bind(&mac)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
+    let revoked = sqlx::query("UPDATE devices SET state = 'revoked' WHERE mac = ? AND state != 'revoked'")
+        .bind(&mac)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
     sqlx::query(
         "INSERT INTO devices (mac, token_hash, shop_id, state, created_at)
          VALUES (?, ?, ?, 'paired', ?)",
@@ -202,8 +199,8 @@ pub async fn register(pool: &SqlitePool, mac: &str, shop_id: i64) -> Result<NewD
     })
 }
 
-/// Move a registered device to another shop. It keeps its token, starts at
-/// the shop's first screen and says hello again.
+// Move a registered device to another shop. It keeps its token, starts at
+// the shop's first screen and says hello again.
 pub async fn assign(pool: &SqlitePool, device_id: i64, shop_id: i64) -> Result<()> {
     sqlx::query("UPDATE devices SET shop_id = ?, screen_pos = 0, greeted = 0 WHERE id = ?")
         .bind(shop_id)
@@ -213,8 +210,8 @@ pub async fn assign(pool: &SqlitePool, device_id: i64, shop_id: i64) -> Result<(
     Ok(())
 }
 
-/// Replace a broken unit: `new` takes over `old`'s shop and place in the
-/// screen list, and `old`'s token stops working.
+// Replace a broken unit: `new` takes over `old`'s shop and place in the
+// screen list, and `old`'s token stops working.
 pub async fn swap(pool: &SqlitePool, old: &Device, new: &Device) -> Result<()> {
     let shop_id = old
         .shop_id
@@ -242,7 +239,7 @@ pub async fn revoke(pool: &SqlitePool, device_id: i64) -> Result<()> {
     Ok(())
 }
 
-/// Turn the firmware rollout on or off for one device.
+// Turn the firmware rollout on or off for one device.
 pub async fn set_rollout(pool: &SqlitePool, device_id: i64, on: bool) -> Result<()> {
     sqlx::query("UPDATE devices SET ota_rollout = ? WHERE id = ?")
         .bind(on as i64)
@@ -252,17 +249,9 @@ pub async fn set_rollout(pool: &SqlitePool, device_id: i64, on: bool) -> Result<
     Ok(())
 }
 
-/// Record a screen request: the latest values on the device row, and a line
-/// of history.
-pub async fn check_in(
-    pool: &SqlitePool,
-    device_id: i64,
-    telemetry: &Telemetry,
-    screen: &str,
-    screen_pos: i64,
-    greeted: bool,
-    at: DateTime<Utc>,
-) -> Result<()> {
+// Record a screen request: the latest values on the device row, and a line
+// of history.
+pub async fn check_in(pool: &SqlitePool, device_id: i64, telemetry: &Telemetry, screen: &str, screen_pos: i64, greeted: bool, at: DateTime<Utc>) -> Result<()> {
     let at = ts(at);
     let charging = telemetry.charging.map(|c| c as i64);
     sqlx::query(
@@ -301,7 +290,7 @@ pub async fn check_in(
     Ok(())
 }
 
-/// How many check-ins a device has made.
+// How many check-ins a device has made.
 pub async fn check_in_count(pool: &SqlitePool, device_id: i64) -> Result<i64> {
     let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM device_telemetry WHERE device_id = ?")
         .bind(device_id)

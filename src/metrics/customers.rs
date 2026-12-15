@@ -9,14 +9,14 @@ use crate::metrics::TimeFrame;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Customers {
-    /// `(returning, new)` orders per day for seven complete days, oldest
-    /// first. Guest checkouts count as new.
+    // `(returning, new)` orders per day for seven complete days, oldest
+    // first. Guest checkouts count as new.
     pub per_day: [(u32, u32); 7],
-    /// Weekday of the first day, Monday = 0.
+    // Weekday of the first day, Monday = 0.
     pub first_weekday: u8,
     pub returning_sales_cents: i64,
     pub new_sales_cents: i64,
-    /// The seven days before: returning orders and all orders.
+    // The seven days before: returning orders and all orders.
     pub prev_returning: u32,
     pub prev_orders: u32,
     pub currency: String,
@@ -48,13 +48,11 @@ impl Customers {
     }
 
     pub fn returning_average_cents(&self) -> Option<i64> {
-        (self.returning() > 0)
-            .then(|| (self.returning_sales_cents as f64 / self.returning() as f64).round() as i64)
+        (self.returning() > 0).then(|| (self.returning_sales_cents as f64 / self.returning() as f64).round() as i64)
     }
 
     pub fn new_average_cents(&self) -> Option<i64> {
-        (self.new_orders() > 0)
-            .then(|| (self.new_sales_cents as f64 / self.new_orders() as f64).round() as i64)
+        (self.new_orders() > 0).then(|| (self.new_sales_cents as f64 / self.new_orders() as f64).round() as i64)
     }
 
     pub fn example() -> Self {

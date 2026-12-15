@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use crate::crypto::MasterKey;
 use crate::error::{Error, Result};
 
-/// An OAuth app's id and secret.
+// An OAuth app's id and secret.
 #[derive(Clone)]
 pub struct OAuthApp {
     pub client_id: String,
@@ -24,28 +24,28 @@ impl std::fmt::Debug for OAuthApp {
 
 #[derive(Clone, Debug)]
 pub struct Config {
-    /// `PULSEBOARD_BIND`, default `127.0.0.1:8080`.
+    // `PULSEBOARD_BIND`, default `127.0.0.1:8080`.
     pub bind_addr: SocketAddr,
-    /// `PULSEBOARD_DB`, default `pulseboard.db` in the working directory.
+    // `PULSEBOARD_DB`, default `pulseboard.db` in the working directory.
     pub database: String,
-    /// `PULSEBOARD_MASTER_KEY`: 64 hex characters. Needed to store or read
-    /// any store credential. The server runs without it on example data.
+    // `PULSEBOARD_MASTER_KEY`: 64 hex characters. Needed to store or read
+    // any store credential. The server runs without it on example data.
     pub master_key: Option<MasterKey>,
-    /// `PULSEBOARD_PUBLIC_URL`: how the outside world reaches this server,
-    /// without a trailing slash. Used in settings links, OAuth and firmware
-    /// addresses.
+    // `PULSEBOARD_PUBLIC_URL`: how the outside world reaches this server,
+    // without a trailing slash. Used in settings links, OAuth and firmware
+    // addresses.
     pub public_url: String,
-    /// `PULSEBOARD_ADMIN_TOKEN`: the password for `/admin`, and for
-    /// registering devices from the bench (`POST /admin/devices`). Unset =
-    /// neither exists.
+    // `PULSEBOARD_ADMIN_TOKEN`: the password for `/admin`, and for
+    // registering devices from the bench (`POST /admin/devices`). Unset =
+    // neither exists.
     pub admin_token: Option<String>,
-    /// `PULSEBOARD_REFRESH_SECONDS`: sleep between wake-ups, default 600.
+    // `PULSEBOARD_REFRESH_SECONDS`: sleep between wake-ups, default 600.
     pub default_refresh_seconds: u32,
-    /// `PULSEBOARD_FIRMWARE_DIR`: folder of firmware app images for
-    /// over-the-air updates, default `firmware`.
+    // `PULSEBOARD_FIRMWARE_DIR`: folder of firmware app images for
+    // over-the-air updates, default `firmware`.
     pub firmware_dir: PathBuf,
-    /// `SHOPIFY_API_KEY` / `SHOPIFY_API_SECRET`: the Shopify app shops
-    /// connect through, for the Conversion screen.
+    // `SHOPIFY_API_KEY` / `SHOPIFY_API_SECRET`: the Shopify app shops
+    // connect through, for the Conversion screen.
     pub shopify: Option<OAuthApp>,
 }
 
@@ -98,7 +98,7 @@ impl Config {
         })
     }
 
-    /// A configuration for tests: in-memory database, nothing connected.
+    // A configuration for tests: in-memory database, nothing connected.
     pub fn for_tests() -> Self {
         Self {
             bind_addr: "127.0.0.1:0".parse().expect("valid"),

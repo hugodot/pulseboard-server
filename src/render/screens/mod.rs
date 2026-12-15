@@ -18,7 +18,7 @@ use super::canvas::Canvas;
 use super::frame::Frame;
 use crate::metrics::{ScreenData, Thresholds};
 
-/// Draw any data screen. `thresholds` decides whether it gets the loud header.
+// Draw any data screen. `thresholds` decides whether it gets the loud header.
 pub fn render(data: &ScreenData, frame: &Frame, thresholds: &Thresholds) -> Canvas {
     let loud = data.is_loud(thresholds);
     match data {

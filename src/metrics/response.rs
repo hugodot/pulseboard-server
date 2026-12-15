@@ -10,19 +10,19 @@ use crate::settings::Settings;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Response {
-    /// Median time to a first reply, over the first replies sent today.
+    // Median time to a first reply, over the first replies sent today.
     pub median_first_reply_secs: Option<i64>,
-    /// The same for yesterday.
+    // The same for yesterday.
     pub yesterday_median_secs: Option<i64>,
-    /// Open tickets waiting for a reply, by wait: under 1 h, 1 to 4 h, 4 to
-    /// 8 h, longer.
+    // Open tickets waiting for a reply, by wait: under 1 h, 1 to 4 h, 4 to
+    // 8 h, longer.
     pub waiting: [u32; 4],
     pub oldest_wait_secs: Option<i64>,
     pub oldest_subject: Option<String>,
-    /// Share of today's tickets answered within an hour. Tickets still
-    /// unanswered after an hour count against it.
+    // Share of today's tickets answered within an hour. Tickets still
+    // unanswered after an hour count against it.
     pub replied_within_hour_percent: Option<f64>,
-    /// The shop's goal for a first reply, in minutes.
+    // The shop's goal for a first reply, in minutes.
     pub goal_minutes: u32,
 }
 
@@ -31,7 +31,7 @@ impl Response {
         self.waiting.iter().sum()
     }
 
-    /// Seconds faster (negative) or slower (positive) than yesterday.
+    // Seconds faster (negative) or slower (positive) than yesterday.
     pub fn change_secs(&self) -> Option<i64> {
         Some(self.median_first_reply_secs? - self.yesterday_median_secs?)
     }
@@ -49,7 +49,7 @@ impl Response {
     }
 }
 
-/// The middle value. With an even count, the mean of the middle two.
+// The middle value. With an even count, the mean of the middle two.
 fn median(values: &mut [i64]) -> Option<i64> {
     values.sort_unstable();
     match values.len() {
@@ -60,12 +60,7 @@ fn median(values: &mut [i64]) -> Option<i64> {
 }
 
 impl Response {
-    pub async fn compute(
-        w: &dyn Warehouse,
-        shop: &Shop,
-        settings: &Settings,
-        f: &TimeFrame,
-    ) -> Result<Self> {
+    pub async fn compute(w: &dyn Warehouse, shop: &Shop, settings: &Settings, f: &TimeFrame) -> Result<Self> {
         let (today_start, yesterday_start) = (f.today_start(), f.day_start(-1));
         let params: [Param; 2] = [f.day_start(-8).into(), f.now.into()];
         let tickets = w
@@ -132,8 +127,7 @@ impl Response {
             waiting: bands,
             oldest_wait_secs: oldest.map(|t| (f.now - t.at).num_seconds()),
             oldest_subject: oldest.map(|t| t.subject.clone()),
-            replied_within_hour_percent: (counted > 0)
-                .then(|| within_hour as f64 / counted as f64 * 100.0),
+            replied_within_hour_percent: (counted > 0).then(|| within_hour as f64 / counted as f64 * 100.0),
             goal_minutes: settings.reply_goal_minutes,
         })
     }

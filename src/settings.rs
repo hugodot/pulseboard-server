@@ -10,22 +10,22 @@ use crate::metrics::{ScreenKind, Thresholds};
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    /// The screens to show, in order. DOWN steps through them.
+    // The screens to show, in order. DOWN steps through them.
     #[serde(deserialize_with = "known_screens")]
     pub screens: Vec<ScreenKind>,
-    /// An order is late once it is paid and unshipped for longer than this.
+    // An order is late once it is paid and unshipped for longer than this.
     pub handling_days: u32,
-    /// The time orders must ship by, shown on the late-orders screen.
+    // The time orders must ship by, shown on the late-orders screen.
     pub ship_cutoff: String,
-    /// Gorgias tags that mark a "where is my order?" ticket.
+    // Gorgias tags that mark a "where is my order?" ticket.
     pub wismo_tags: Vec<String>,
-    /// Overnight, the device sleeps until `quiet_end` instead of waking
-    /// every ten minutes. Times are in the shop's time zone.
+    // Overnight, the device sleeps until `quiet_end` instead of waking
+    // every ten minutes. Times are in the shop's time zone.
     pub quiet_hours: bool,
     pub quiet_start: String,
     pub quiet_end: String,
     pub thresholds: Thresholds,
-    /// The first-reply goal shown on the response screen.
+    // The first-reply goal shown on the response screen.
     pub reply_goal_minutes: u32,
 }
 
@@ -53,12 +53,10 @@ impl Default for Settings {
     }
 }
 
-/// Read the screen list, dropping any screen this version does not have. A
-/// saved list can name a screen that has since been removed; that must not
-/// stop the shop's settings loading.
-fn known_screens<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> std::result::Result<Vec<ScreenKind>, D::Error> {
+// Read the screen list, dropping any screen this version does not have. A
+// saved list can name a screen that has since been removed; that must not
+// stop the shop's settings loading.
+fn known_screens<'de, D: serde::Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<ScreenKind>, D::Error> {
     let keys = Vec::<String>::deserialize(deserializer)?;
     Ok(keys
         .iter()
@@ -66,7 +64,7 @@ fn known_screens<'de, D: serde::Deserializer<'de>>(
         .collect())
 }
 
-/// `"16:00"` -> minutes after midnight.
+// `"16:00"` -> minutes after midnight.
 pub fn parse_hhmm(text: &str) -> Option<u32> {
     let (h, m) = text.trim().split_once(':')?;
     let (h, m): (u32, u32) = (h.parse().ok()?, m.parse().ok()?);
@@ -74,7 +72,7 @@ pub fn parse_hhmm(text: &str) -> Option<u32> {
 }
 
 impl Settings {
-    /// Refuse values a screen could not show sensibly.
+    // Refuse values a screen could not show sensibly.
     pub fn validate(&self) -> Result<()> {
         if self.screens.is_empty() {
             return Err(invalid("choose at least one screen"));

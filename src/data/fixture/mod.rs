@@ -24,7 +24,7 @@ use crate::error::Result;
 
 #[derive(Default)]
 pub struct FixtureWarehouse {
-    /// One in-memory database per time zone, built on first use.
+    // One in-memory database per time zone, built on first use.
     databases: Mutex<HashMap<Tz, SqlitePool>>,
 }
 
@@ -71,12 +71,7 @@ fn to_row(row: &sqlx::sqlite::SqliteRow, columns: &Arc<HashMap<String, usize>>) 
 }
 
 impl Warehouse for FixtureWarehouse {
-    fn query<'a>(
-        &'a self,
-        shop: &'a Shop,
-        sql: &'a str,
-        params: &'a [Param],
-    ) -> BoxFuture<'a, Result<Vec<Row>>> {
+    fn query<'a>(&'a self, shop: &'a Shop, sql: &'a str, params: &'a [Param]) -> BoxFuture<'a, Result<Vec<Row>>> {
         Box::pin(async move {
             let pool = self.database(shop.timezone).await?;
             let mut query = sqlx::query(sql);
@@ -110,7 +105,7 @@ impl Warehouse for FixtureWarehouse {
     }
 }
 
-/// A shop to run the example for, in tests and previews.
+// A shop to run the example for, in tests and previews.
 pub fn example_shop() -> Shop {
     Shop {
         id: 1,
@@ -193,7 +188,10 @@ mod tests {
             .query(
                 &shop,
                 "SELECT COUNT(*) AS n FROM shopify_fact_orders WHERE processed_at >= ?1 AND financial_status <> ?2",
-                &[Param::Time(seed::now(shop.timezone) - chrono::Duration::minutes(870)), Param::Text("voided".into())],
+                &[
+                    Param::Time(seed::now(shop.timezone) - chrono::Duration::minutes(870)),
+                    Param::Text("voided".into()),
+                ],
             )
             .await
             .unwrap();

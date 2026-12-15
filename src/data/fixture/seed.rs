@@ -18,24 +18,24 @@ use crate::db::ts;
 use crate::error::Result;
 use crate::metrics::time::local_to_utc;
 
-/// Every row carries the shop's connection id, as the real warehouse does.
+// Every row carries the shop's connection id, as the real warehouse does.
 pub const CONNECTION: &str = "example-connection";
 
-/// Today in the example: Wednesday 9 December 2026.
+// Today in the example: Wednesday 9 December 2026.
 pub fn today() -> NaiveDate {
     NaiveDate::from_ymd_opt(2026, 12, 9).expect("valid date")
 }
 
-/// "Now" in the example: 14:30, in minutes after midnight.
+// "Now" in the example: 14:30, in minutes after midnight.
 pub const NOW_MIN: i64 = 14 * 60 + 30;
 
-/// The example's "now" for a shop in `tz`.
+// The example's "now" for a shop in `tz`.
 pub fn now(tz: Tz) -> DateTime<Utc> {
     at(tz, 0, NOW_MIN * 60)
 }
 
-/// A local time as UTC: `day` days from today, `secs` after local midnight.
-/// `secs` may run past midnight.
+// A local time as UTC: `day` days from today, `secs` after local midnight.
+// `secs` may run past midnight.
 fn at(tz: Tz, day: i64, secs: i64) -> DateTime<Utc> {
     let midnight = (today() + Duration::days(day))
         .and_hms_opt(0, 0, 0)
@@ -45,20 +45,20 @@ fn at(tz: Tz, day: i64, secs: i64) -> DateTime<Utc> {
 
 // ---- The example store's numbers -------------------------------------------
 
-/// Orders, sales (dollars) and returning-customer orders per day.
-/// Index 0 is day -14, index 13 is day -1.
+// Orders, sales (dollars) and returning-customer orders per day.
+// Index 0 is day -14, index 13 is day -1.
 const ORDERS: [i64; 14] = [84, 78, 112, 81, 74, 87, 74, 88, 70, 72, 48, 44, 150, 140];
 const SALES: [i64; 14] = [
     6620, 6180, 8940, 6410, 5820, 6890, 5490, 6960, 5530, 5690, 3790, 3480, 12000, 11470,
 ];
 const RETURNING: [i64; 14] = [29, 27, 39, 28, 26, 31, 27, 33, 27, 28, 19, 17, 56, 53];
-/// Sales from returning customers over days -7..-1, in cents: 233 orders at
-/// an average of $91. New customers make up the rest of the week's $48,920.
+// Sales from returning customers over days -7..-1, in cents: 233 orders at
+// an average of $91. New customers make up the rest of the week's $48,920.
 const RETURNING_SALES_CENTS: i64 = 2_123_000;
 
-/// Last Wednesday by hour bucket: `(from minute, to minute, orders, dollars)`.
-/// The 14:00 hour is split at 14:30 so "to the same time" is exact: 44
-/// orders and $3,480 before it, 88 and $6,960 for the day.
+// Last Wednesday by hour bucket: `(from minute, to minute, orders, dollars)`.
+// The 14:00 hour is split at 14:30 so "to the same time" is exact: 44
+// orders and $3,480 before it, 88 and $6,960 for the day.
 const LAST_WEDNESDAY: [(i64, i64, i64, i64); 25] = [
     (0, 60, 2, 180),
     (60, 120, 1, 60),
@@ -87,7 +87,7 @@ const LAST_WEDNESDAY: [(i64, i64, i64, i64); 25] = [
     (1380, 1440, 1, 140),
 ];
 
-/// Today so far: 49 orders, $3,880 by 14:30.
+// Today so far: 49 orders, $3,880 by 14:30.
 const TODAY: [(i64, i64, i64, i64); 15] = [
     (0, 60, 2, 200),
     (60, 120, 1, 70),
@@ -125,7 +125,7 @@ pub const PRODUCTS: [&str; 17] = [
     "Card Wallet",
     "Wool Scarf",
 ];
-/// Units sold per product over days -7..-1, and over days -14..-8.
+// Units sold per product over days -7..-1, and over days -14..-8.
 const UNITS_THIS_WEEK: [i64; 17] = [
     96, 71, 64, 58, 44, 40, 38, 36, 34, 32, 30, 28, 26, 24, 22, 20, 18,
 ];
@@ -133,7 +133,7 @@ const UNITS_LAST_WEEK: [i64; 17] = [
     88, 62, 82, 36, 38, 38, 36, 35, 33, 30, 29, 27, 25, 23, 21, 19, 17,
 ];
 
-/// Refunds made over days -7..-1: `(product, orders)`. 42 orders, $2,184.
+// Refunds made over days -7..-1: `(product, orders)`. 42 orders, $2,184.
 const REFUNDED_THIS_WEEK: [(usize, i64); 10] = [
     (2, 9),
     (1, 7),
@@ -149,11 +149,11 @@ const REFUNDED_THIS_WEEK: [(usize, i64); 10] = [
 const REFUNDED_CENTS: i64 = 218_400;
 const FULL_REFUNDS: i64 = 17;
 
-/// Tickets per day, days -14..-1, and how many of them ask where an order is.
+// Tickets per day, days -14..-1, and how many of them ask where an order is.
 const TICKETS: [i64; 14] = [39, 38, 40, 41, 37, 38, 37, 40, 38, 41, 43, 39, 41, 39];
 const WISMO: [i64; 14] = [10, 9, 11, 12, 10, 9, 10, 11, 10, 13, 16, 14, 12, 11];
 
-/// Tags on the other tickets over days -7..-1. `""` is an untagged ticket.
+// Tags on the other tickets over days -7..-1. `""` is an untagged ticket.
 const OTHER_TAGS: [(&str, i64); 9] = [
     ("returns", 46),
     ("sizing", 38),
@@ -168,8 +168,8 @@ const OTHER_TAGS: [(&str, i64); 9] = [
 
 // ---- Small deterministic helpers -------------------------------------------
 
-/// Split `total` into `n` positive, uneven parts that sum to it exactly.
-/// Parts are whole multiples of 5 except the last, which takes the remainder.
+// Split `total` into `n` positive, uneven parts that sum to it exactly.
+// Parts are whole multiples of 5 except the last, which takes the remainder.
 fn split(total: i64, n: i64, salt: i64) -> Vec<i64> {
     if n <= 0 {
         return Vec::new();
@@ -188,14 +188,14 @@ fn split(total: i64, n: i64, salt: i64) -> Vec<i64> {
     parts
 }
 
-/// `k` of `n` positions, spread evenly.
+// `k` of `n` positions, spread evenly.
 fn spread_flags(n: i64, k: i64) -> Vec<bool> {
     (0..n)
         .map(|i| (i + 1) * k / n.max(1) > i * k / n.max(1))
         .collect()
 }
 
-/// How busy each hour is, for orders and for tickets.
+// How busy each hour is, for orders and for tickets.
 const ORDER_HOURS: [i64; 24] = [
     2, 2, 1, 1, 1, 2, 4, 6, 10, 12, 14, 14, 14, 12, 12, 10, 10, 10, 10, 12, 12, 10, 6, 4,
 ];
@@ -203,8 +203,8 @@ const TICKET_HOURS: [i64; 24] = [
     1, 1, 1, 1, 1, 1, 2, 6, 8, 10, 12, 12, 12, 12, 12, 10, 10, 8, 8, 8, 6, 4, 2, 2,
 ];
 
-/// `n` times of day (seconds) between two minutes, following an hourly
-/// profile, in order.
+// `n` times of day (seconds) between two minutes, following an hourly
+// profile, in order.
 fn times(n: i64, from_min: i64, to_min: i64, profile: &[i64; 24]) -> Vec<i64> {
     let weight = |minute: i64| profile[(minute / 60).clamp(0, 23) as usize];
     let total: i64 = (from_min..to_min).map(weight).sum();
@@ -222,7 +222,7 @@ fn times(n: i64, from_min: i64, to_min: i64, profile: &[i64; 24]) -> Vec<i64> {
     out
 }
 
-/// `n` times spaced evenly between two minutes.
+// `n` times spaced evenly between two minutes.
 fn even_times(n: i64, from_min: i64, to_min: i64) -> Vec<i64> {
     (0..n)
         .map(|i| from_min * 60 + (to_min - from_min) * 60 * (2 * i + 1) / (2 * n))
@@ -238,11 +238,11 @@ struct Order {
     returning: bool,
     status: &'static str,
     paid: bool,
-    /// `(day, secs)` it shipped, if it has.
+    // `(day, secs)` it shipped, if it has.
     fulfilled: Option<(i64, i64)>,
-    /// Product index of each line item, one unit each.
+    // Product index of each line item, one unit each.
     items: Vec<usize>,
-    /// Units refunded per line item.
+    // Units refunded per line item.
     refunded: Vec<i64>,
 }
 
@@ -260,7 +260,7 @@ fn order(day: i64, secs: i64, cents: i64, returning: bool) -> Order {
     }
 }
 
-/// A day with an hour-by-hour plan.
+// A day with an hour-by-hour plan.
 fn bucket_day(day: i64, buckets: &[(i64, i64, i64, i64)], returning: i64) -> Vec<Order> {
     let mut out = Vec::new();
     for (b, &(from, to, n, dollars)) in buckets.iter().enumerate() {
@@ -276,16 +276,9 @@ fn bucket_day(day: i64, buckets: &[(i64, i64, i64, i64)], returning: i64) -> Vec
     out
 }
 
-/// A day given only its totals. `before_cut` puts that many orders before
-/// 14:30 and the rest after.
-fn plain_day(
-    day: i64,
-    n: i64,
-    cents: i64,
-    returning: i64,
-    returning_cents: i64,
-    before_cut: Option<i64>,
-) -> Vec<Order> {
+// A day given only its totals. `before_cut` puts that many orders before
+// 14:30 and the rest after.
+fn plain_day(day: i64, n: i64, cents: i64, returning: i64, returning_cents: i64, before_cut: Option<i64>) -> Vec<Order> {
     let secs = match before_cut {
         Some(before) => {
             let mut t = times(before, 0, NOW_MIN, &ORDER_HOURS);
@@ -310,8 +303,8 @@ fn plain_day(
         .collect()
 }
 
-/// A list of product indices holding `units[i]` of product `i`, mixed so
-/// that every product is spread across the list.
+// A list of product indices holding `units[i]` of product `i`, mixed so
+// that every product is spread across the list.
 fn mixed_products(units: &[i64; 17]) -> Vec<usize> {
     let total: i64 = units.iter().sum();
     let mut left = *units;
@@ -414,7 +407,7 @@ fn build_orders() -> Vec<Order> {
     orders
 }
 
-/// Decide which orders have shipped, and when. This is what screen 2 counts.
+// Decide which orders have shipped, and when. This is what screen 2 counts.
 fn ship(orders: &mut [Order]) {
     // By default an order ships the next morning.
     for (i, o) in orders.iter_mut().enumerate() {
@@ -493,7 +486,7 @@ struct Refund {
     full: bool,
 }
 
-/// Pick the orders that were refunded and mark their line items.
+// Pick the orders that were refunded and mark their line items.
 fn build_refunds(orders: &mut [Order]) -> Vec<Refund> {
     let mut refunds = Vec::new();
 
@@ -502,11 +495,7 @@ fn build_refunds(orders: &mut [Order]) -> Vec<Refund> {
     let mut picks: Vec<usize> = Vec::new();
     for (product, count) in REFUNDED_THIS_WEEK {
         let found: Vec<usize> = (0..orders.len())
-            .filter(|&i| {
-                (-13..-7).contains(&orders[i].day)
-                    && orders[i].items == [product]
-                    && !picks.contains(&i)
-            })
+            .filter(|&i| (-13..-7).contains(&orders[i].day) && orders[i].items == [product] && !picks.contains(&i))
             .take(count as usize)
             .collect();
         assert_eq!(
@@ -603,25 +592,19 @@ struct Ticket {
     secs: i64,
     subject: String,
     tag: &'static str,
-    /// Seconds to the first reply. `None` = not answered yet.
+    // Seconds to the first reply. `None` = not answered yet.
     first_reply: Option<i64>,
     open: bool,
     spam: bool,
     trashed: bool,
     snoozed: bool,
-    /// When the customer last wrote, if later than the first message.
+    // When the customer last wrote, if later than the first message.
     wrote_again: Option<i64>,
-    /// `(score, scored)` of a satisfaction survey: score `None` = not answered.
+    // `(score, scored)` of a satisfaction survey: score `None` = not answered.
     survey: Option<Option<i64>>,
 }
 
-fn ticket(
-    day: i64,
-    secs: i64,
-    tag: &'static str,
-    subject: &str,
-    first_reply: Option<i64>,
-) -> Ticket {
+fn ticket(day: i64, secs: i64, tag: &'static str, subject: &str, first_reply: Option<i64>) -> Ticket {
     Ticket {
         day,
         secs,
@@ -657,20 +640,20 @@ fn subject_for(tag: &str, i: i64) -> &'static str {
     }
 }
 
-/// A "where is my order?" subject on a ticket with no tag: found by its words.
+// A "where is my order?" subject on a ticket with no tag: found by its words.
 const UNTAGGED_WISMO: [&str; 3] = [
     "Where is my order?",
     "Tracking not updating",
     "Package hasn't arrived",
 ];
 
-/// The latest an ordinary ticket is created, and the latest it is answered:
-/// both before midnight, so an old ticket's reply can never fall into
-/// yesterday's or today's replies.
+// The latest an ordinary ticket is created, and the latest it is answered:
+// both before midnight, so an old ticket's reply can never fall into
+// yesterday's or today's replies.
 const LAST_TICKET_SECS: i64 = 86_000;
 const LAST_REPLY_SECS: i64 = 86_340;
 
-/// Seconds to a first reply for an ordinary ticket created at `secs`.
+// Seconds to a first reply for an ordinary ticket created at `secs`.
 fn ordinary_reply(secs: i64, i: i64) -> i64 {
     [600, 1500, 2400, 3300, 4800, 6600][i as usize % 6].min(LAST_REPLY_SECS - secs)
 }
@@ -761,8 +744,7 @@ fn build_tickets() -> Vec<Ticket> {
     // Yesterday: 20 tickets answered the same day (median 1h 12m), and 19
     // that came in after 16:00 and were answered this morning.
     const YESTERDAY_REPLIES: [i64; 20] = [
-        600, 1200, 1800, 2400, 2700, 3000, 3300, 3600, 3900, 4200, 4440, 4800, 5400, 6000, 6600,
-        7200, 7800, 8400, 9000, 9600,
+        600, 1200, 1800, 2400, 2700, 3000, 3300, 3600, 3900, 4200, 4440, 4800, 5400, 6000, 6600, 7200, 7800, 8400, 9000, 9600,
     ];
     let mut yesterday = Vec::new();
     for (n, secs) in even_times(20, 7 * 60, 15 * 60).into_iter().enumerate() {
@@ -867,8 +849,8 @@ fn build_tickets() -> Vec<Ticket> {
     tickets
 }
 
-/// Older tickets where the customer has written back and is waiting again.
-/// With today's 10 unanswered tickets they make the 38 on screen 4.
+// Older tickets where the customer has written back and is waiting again.
+// With today's 10 unanswered tickets they make the 38 on screen 4.
 fn reopen(tickets: &mut [Ticket]) {
     let closed = |t: &Ticket, tag: &str| (-5..-1).contains(&t.day) && !t.open && t.tag == tag;
     let take = |tickets: &mut [Ticket], tag: &str, minute: i64| -> usize {
@@ -909,21 +891,13 @@ fn reopen(tickets: &mut [Ticket]) {
     }
 }
 
-/// Satisfaction surveys: 52 answered over days -7..-1 averaging 4.6, and 48
-/// the week before averaging 4.5. A survey is answered a day after its ticket.
+// Satisfaction surveys: 52 answered over days -7..-1 averaging 4.6, and 48
+// the week before averaging 4.5. A survey is answered a day after its ticket.
 fn surveys(tickets: &mut [Ticket]) {
-    let give = |tickets: &mut [Ticket],
-                days: std::ops::Range<i64>,
-                tag: Option<&str>,
-                score: Option<i64>| {
+    let give = |tickets: &mut [Ticket], days: std::ops::Range<i64>, tag: Option<&str>, score: Option<i64>| {
         let i = tickets
             .iter()
-            .position(|t| {
-                days.contains(&t.day)
-                    && !t.open
-                    && t.survey.is_none()
-                    && tag.is_none_or(|want| t.tag == want)
-            })
+            .position(|t| days.contains(&t.day) && !t.open && t.survey.is_none() && tag.is_none_or(|want| t.tag == want))
             .expect("a ticket to survey");
         tickets[i].survey = Some(score);
     };
@@ -993,8 +967,8 @@ CREATE INDEX ticket_tags_ticket ON gorgias_bridge_ticket_tags(ticket_id);
 CREATE INDEX messages_ticket ON gorgias_fact_messages(ticket_id);
 ";
 
-/// A text value as SQL. The data is all our own; this only has to cope with
-/// an apostrophe in a subject line.
+// A text value as SQL. The data is all our own; this only has to cope with
+// an apostrophe in a subject line.
 fn q(text: &str) -> String {
     format!("'{}'", text.replace('\'', "''"))
 }
@@ -1013,13 +987,13 @@ fn dollars(cents: i64) -> String {
     format!("{}.{:02}", cents / 100, cents % 100)
 }
 
-/// Create the warehouse tables in `pool` and fill them for a shop in `tz`.
+// Create the warehouse tables in `pool` and fill them for a shop in `tz`.
 pub async fn seed(pool: &SqlitePool, tz: Tz) -> Result<()> {
     sqlx::raw_sql(&script(tz)).execute(pool).await?;
     Ok(())
 }
 
-/// The whole example as one SQL script: the tables, then every row.
+// The whole example as one SQL script: the tables, then every row.
 fn script(tz: Tz) -> String {
     use std::fmt::Write;
 

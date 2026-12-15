@@ -17,7 +17,7 @@ use crate::render::screens::status;
 use crate::state::AppState;
 use crate::{etag, ota, show, sleep, token};
 
-/// How long the greeting stays before the first numbers replace it.
+// How long the greeting stays before the first numbers replace it.
 const HELLO_SECONDS: u32 = 60;
 
 pub async fn screen(State(state): State<AppState>, headers: DeviceHeaders) -> AppResult<Response> {
@@ -48,8 +48,7 @@ pub async fn screen(State(state): State<AppState>, headers: DeviceHeaders) -> Ap
     );
 
     let list = show::available(&state, &shop, &settings).await?;
-    let first_wake =
-        headers.wake == WakeReason::Boot && headers.if_none_match.is_none() && !device.greeted;
+    let first_wake = headers.wake == WakeReason::Boot && headers.if_none_match.is_none() && !device.greeted;
     let (name, canvas) = if first_wake {
         // The very first wake after provisioning: say hello.
         greeted = true;

@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Files git tracks or would add. `None` if this is not a git checkout.
+// Files git tracks or would add. `None` if this is not a git checkout.
 fn committable_files(repo: &Path) -> Option<Vec<PathBuf>> {
     let mut files = Vec::new();
     for args in [
@@ -37,7 +37,7 @@ fn is_token_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_' || c == '-'
 }
 
-/// Does `line` hold `prefix` followed by at least `min` more token characters?
+// Does `line` hold `prefix` followed by at least `min` more token characters?
 fn has_token(line: &str, prefix: &str, min: usize) -> bool {
     line.match_indices(prefix).any(|(i, _)| {
         // Not in the middle of a longer word.
@@ -54,7 +54,7 @@ fn has_token(line: &str, prefix: &str, min: usize) -> bool {
     })
 }
 
-/// A name for what `line` looks like it holds, if anything.
+// A name for what `line` looks like it holds, if anything.
 fn looks_like_a_secret(line: &str) -> Option<&'static str> {
     const SHAPES: [(&str, usize, &str); 13] = [
         ("shpat_", 24, "a Shopify access token"),

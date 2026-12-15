@@ -26,11 +26,8 @@ fn redirect_uri(state: &AppState) -> String {
     format!("{}/oauth/{SHOPIFY}/callback", state.config.public_url)
 }
 
-/// `GET /s/<link>/connect/shopify`
-pub async fn connect(
-    State(state): State<AppState>,
-    Path((link, provider)): Path<(String, String)>,
-) -> AppResult<Response> {
+// `GET /s/<link>/connect/shopify`
+pub async fn connect(State(state): State<AppState>, Path((link, provider)): Path<(String, String)>) -> AppResult<Response> {
     let shop = shop_for(&state, &link).await?;
     if provider != SHOPIFY {
         return Err(AppError::NotFound);
@@ -47,13 +44,8 @@ pub async fn connect(
     Ok(Redirect::to(&url).into_response())
 }
 
-/// Swap the code for tokens and store them. Returns nothing secret.
-async fn finish(
-    state: &AppState,
-    shop: &Shop,
-    code: &str,
-    params: &[(String, String)],
-) -> Result<()> {
+// Swap the code for tokens and store them. Returns nothing secret.
+async fn finish(state: &AppState, shop: &Shop, code: &str, params: &[(String, String)]) -> Result<()> {
     let key = state
         .config
         .master_key
@@ -82,12 +74,8 @@ async fn finish(
     .await
 }
 
-/// `GET /oauth/shopify/callback`
-pub async fn callback(
-    State(state): State<AppState>,
-    Path(provider): Path<String>,
-    Query(params): Query<Vec<(String, String)>>,
-) -> AppResult<Response> {
+// `GET /oauth/shopify/callback`
+pub async fn callback(State(state): State<AppState>, Path(provider): Path<String>, Query(params): Query<Vec<(String, String)>>) -> AppResult<Response> {
     if provider != SHOPIFY {
         return Err(AppError::NotFound);
     }
@@ -100,10 +88,9 @@ pub async fn callback(
     // The state ties this visit to a shop. Without a good one there is
     // nowhere to send the visitor back to.
     let oauth_state = get("state").ok_or(AppError::NotFound)?;
-    let (shop_id, link) =
-        store::take_oauth_state(&state.db, oauth_state, SHOPIFY, state.clock.now())
-            .await?
-            .ok_or(AppError::NotFound)?;
+    let (shop_id, link) = store::take_oauth_state(&state.db, oauth_state, SHOPIFY, state.clock.now())
+        .await?
+        .ok_or(AppError::NotFound)?;
     let shop = shops::by_id(&state.db, shop_id)
         .await?
         .ok_or(AppError::NotFound)?;
@@ -126,11 +113,8 @@ pub async fn callback(
     }
 }
 
-/// `POST /s/<link>/disconnect/shopify`
-pub async fn disconnect(
-    State(state): State<AppState>,
-    Path((link, provider)): Path<(String, String)>,
-) -> AppResult<Response> {
+// `POST /s/<link>/disconnect/shopify`
+pub async fn disconnect(State(state): State<AppState>, Path((link, provider)): Path<(String, String)>) -> AppResult<Response> {
     let shop = shop_for(&state, &link).await?;
     if provider != SHOPIFY {
         return Err(AppError::NotFound);

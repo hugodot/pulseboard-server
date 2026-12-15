@@ -7,15 +7,15 @@
 use rand::RngCore;
 use sha2::{Digest, Sha256};
 
-/// Generate a fresh device token: 32 random bytes, hex-encoded (64 chars,
-/// comfortably under the protocol's 128-char limit).
+// Generate a fresh device token: 32 random bytes, hex-encoded (64 chars,
+// comfortably under the protocol's 128-char limit).
 pub fn generate() -> String {
     let mut bytes = [0u8; 32];
     rand::thread_rng().fill_bytes(&mut bytes);
     to_hex(&bytes)
 }
 
-/// Hash a token for storage/lookup. Hex-encoded SHA-256.
+// Hash a token for storage/lookup. Hex-encoded SHA-256.
 pub fn hash(token: &str) -> String {
     let digest = Sha256::digest(token.as_bytes());
     to_hex(&digest)

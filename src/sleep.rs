@@ -14,13 +14,9 @@ use crate::settings::Settings;
 pub const MIN_SECONDS: u32 = 60;
 pub const MAX_SECONDS: u32 = 24 * 60 * 60;
 
-/// Seconds the device should sleep before its next screen request.
-/// `settings` and `tz` are the shop's. `None` gives the plain default.
-pub fn refresh_seconds(
-    shop: Option<(&Settings, Tz)>,
-    now: DateTime<Utc>,
-    default_seconds: u32,
-) -> u32 {
+// Seconds the device should sleep before its next screen request.
+// `settings` and `tz` are the shop's. `None` gives the plain default.
+pub fn refresh_seconds(shop: Option<(&Settings, Tz)>, now: DateTime<Utc>, default_seconds: u32) -> u32 {
     let normal = default_seconds.clamp(MIN_SECONDS, MAX_SECONDS);
     let Some((settings, tz)) = shop else {
         return normal;

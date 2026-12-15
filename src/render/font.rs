@@ -19,7 +19,7 @@ pub enum Family {
     MonoBold = 3,
 }
 
-/// A family at one pixel size. Only the sizes baked into `fonts.bin` exist.
+// A family at one pixel size. Only the sizes baked into `fonts.bin` exist.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Font(pub Family, pub u8);
 
@@ -43,19 +43,19 @@ impl Font {
             .unwrap_or_else(|| panic!("{self:?} is not baked into fonts.bin"))
     }
 
-    /// Width the text advances by, in pixels. This is what right-aligned and
-    /// centred text is measured with.
+    // Width the text advances by, in pixels. This is what right-aligned and
+    // centred text is measured with.
     pub fn width(self, text: &str) -> i32 {
         let face = self.face();
         text.chars().map(|c| face.glyph(c).advance).sum()
     }
 
-    /// Where every inked pixel of `text` lands when drawn at the origin.
+    // Where every inked pixel of `text` lands when drawn at the origin.
     pub fn layout(self, text: &str) -> Layout {
         self.face().layout(text)
     }
 
-    /// True if the family and size exist in `fonts.bin`.
+    // True if the family and size exist in `fonts.bin`.
     pub fn exists(self) -> bool {
         faces().contains_key(&self)
     }
@@ -71,18 +71,18 @@ struct Glyph {
     w: i32,
     h: i32,
     advance: i32,
-    /// `w * h` bits, row by row, most significant bit first.
+    // `w * h` bits, row by row, most significant bit first.
     bits: &'static [u8],
 }
 
 struct Face {
     ascent: i32,
     glyphs: HashMap<char, Glyph>,
-    /// In 1/64 pixel, as Pillow applies it.
+    // In 1/64 pixel, as Pillow applies it.
     kerning: HashMap<(char, char), i32>,
 }
 
-/// One glyph of a laid-out string: its bitmap and where its top-left goes.
+// One glyph of a laid-out string: its bitmap and where its top-left goes.
 pub struct Placed {
     pub x: i32,
     pub y: i32,
@@ -98,16 +98,16 @@ impl Placed {
     }
 }
 
-/// A string positioned relative to its drawing origin.
+// A string positioned relative to its drawing origin.
 pub struct Layout {
     pub glyphs: Vec<Placed>,
-    /// Advance width in pixels.
+    // Advance width in pixels.
     pub width: i32,
 }
 
 impl Layout {
-    /// Bounding box of the ink as `(x0, y0, x1, y1)`, end-exclusive, relative
-    /// to the origin. `None` for text with no ink.
+    // Bounding box of the ink as `(x0, y0, x1, y1)`, end-exclusive, relative
+    // to the origin. `None` for text with no ink.
     pub fn ink(&self) -> Option<(i32, i32, i32, i32)> {
         let mut out: Option<(i32, i32, i32, i32)> = None;
         for g in self.glyphs.iter().filter(|g| g.w > 0 && g.h > 0) {
@@ -129,12 +129,12 @@ impl Face {
             .expect("every face has '?'")
     }
 
-    /// Pillow's basic text layout, step for step.
-    ///
-    /// The pen moves in 1/64 pixel. Each glyph is drawn at the rounded pen
-    /// plus its bitmap offset. The whole string is then shifted by the
-    /// difference between its outline box and its bitmap box, which is why a
-    /// glyph can sit one pixel differently inside a string than alone.
+    // Pillow's basic text layout, step for step.
+    //
+    // The pen moves in 1/64 pixel. Each glyph is drawn at the rounded pen
+    // plus its bitmap offset. The whole string is then shifted by the
+    // difference between its outline box and its bitmap box, which is why a
+    // glyph can sit one pixel differently inside a string than alone.
     fn layout(&self, text: &str) -> Layout {
         let mut pens: Vec<(i32, &Glyph)> = Vec::new();
         let mut pen64 = 0i32;
@@ -176,7 +176,7 @@ fn faces() -> &'static HashMap<Font, Face> {
     FACES.get_or_init(|| parse(FONT_DATA))
 }
 
-/// Reads the `PBF2` format written by `tools/bake_fonts.py`.
+// Reads the `PBF2` format written by `tools/bake_fonts.py`.
 fn parse(data: &'static [u8]) -> HashMap<Font, Face> {
     struct Reader {
         data: &'static [u8],

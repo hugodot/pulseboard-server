@@ -19,11 +19,11 @@ use pulseboardserver::render::frame::Frame;
 use pulseboardserver::render::pack::{HEIGHT, SCREEN_BYTES, WIDTH};
 use pulseboardserver::render::{png, screens};
 
-/// Most pixels a render may differ from its design by, outside the parts
-/// that changed on purpose. There are 120,000 pixels on the panel.
+// Most pixels a render may differ from its design by, outside the parts
+// that changed on purpose. There are 120,000 pixels on the panel.
 const MAX_DIFFERENT_PIXELS: usize = 400;
 
-/// `(x, y, width, height)` of a part of a design that no longer applies.
+// `(x, y, width, height)` of a part of a design that no longer applies.
 type Changed = (usize, usize, usize, usize);
 
 struct Design {
@@ -101,12 +101,8 @@ fn bit(screen: &[u8; SCREEN_BYTES], x: usize, y: usize) -> bool {
     screen[y * (WIDTH / 8) + x / 8] & (0x80 >> (x % 8)) != 0
 }
 
-/// Differing pixels outside `changed`, and a coarse map of where they are.
-fn compare(
-    ours: &[u8; SCREEN_BYTES],
-    theirs: &[u8; SCREEN_BYTES],
-    changed: &[Changed],
-) -> (usize, String) {
+// Differing pixels outside `changed`, and a coarse map of where they are.
+fn compare(ours: &[u8; SCREEN_BYTES], theirs: &[u8; SCREEN_BYTES], changed: &[Changed]) -> (usize, String) {
     let mut count = 0;
     let mut cells = std::collections::BTreeMap::new();
     for y in 0..HEIGHT {
@@ -165,7 +161,7 @@ fn renders_match_their_designs() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
-/// Every screen and status screen, as approved. Exact.
+// Every screen and status screen, as approved. Exact.
 fn all_renders() -> Vec<(String, Canvas)> {
     let frame = Frame::example();
     let store = Frame {

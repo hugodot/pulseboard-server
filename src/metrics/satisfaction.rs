@@ -10,12 +10,12 @@ use crate::metrics::TimeFrame;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Satisfaction {
-    /// Surveys answered in seven days, by score: index 0 is one star.
+    // Surveys answered in seven days, by score: index 0 is one star.
     pub by_star: [u32; 5],
-    /// The seven days before: sum of scores and number of surveys.
+    // The seven days before: sum of scores and number of surveys.
     pub prev_score_sum: u32,
     pub prev_surveys: u32,
-    /// The tag seen most on tickets rated one or two stars, and on how many.
+    // The tag seen most on tickets rated one or two stars, and on how many.
     pub top_low_tag: Option<(String, u32)>,
 }
 
@@ -39,7 +39,7 @@ impl Satisfaction {
         (self.prev_surveys > 0).then(|| self.prev_score_sum as f64 / self.prev_surveys as f64)
     }
 
-    /// Change in the average, compared at one decimal as it is shown.
+    // Change in the average, compared at one decimal as it is shown.
     pub fn change(&self) -> Option<f64> {
         let round1 = |v: f64| (v * 10.0).round() / 10.0;
         Some(round1(
@@ -47,7 +47,7 @@ impl Satisfaction {
         ))
     }
 
-    /// Surveys rated one or two stars.
+    // Surveys rated one or two stars.
     pub fn low_ratings(&self) -> u32 {
         self.by_star[0] + self.by_star[1]
     }

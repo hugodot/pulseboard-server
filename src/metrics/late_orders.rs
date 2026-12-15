@@ -12,22 +12,22 @@ use crate::settings::Settings;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LateOrders {
     pub late: u32,
-    /// The same count as it stood at the start of today.
+    // The same count as it stood at the start of today.
     pub late_at_midnight: u32,
-    /// The shop's handling time. An order is late once it is older than this.
+    // The shop's handling time. An order is late once it is older than this.
     pub handling_days: u32,
-    /// Late orders by how long they have waited: under one day late, one to
-    /// three days late, longer.
+    // Late orders by how long they have waited: under one day late, one to
+    // three days late, longer.
     pub bands: [u32; 3],
-    /// Every paid order not yet shipped, late or not.
+    // Every paid order not yet shipped, late or not.
     pub waiting_to_ship: u32,
     pub shipped_today: u32,
-    /// Orders that reach the handling time later today.
+    // Orders that reach the handling time later today.
     pub due_today: u32,
-    /// The shop's daily cut-off for shipping, `16:00`.
+    // The shop's daily cut-off for shipping, `16:00`.
     pub cutoff: String,
     pub oldest_days: Option<u32>,
-    /// The oldest late order's number, `#10482`.
+    // The oldest late order's number, `#10482`.
     pub oldest_order: Option<String>,
 }
 
@@ -36,7 +36,7 @@ impl LateOrders {
         self.late as i64 - self.late_at_midnight as i64
     }
 
-    /// Row labels for `bands`, from the handling time: `2 to 3 days`.
+    // Row labels for `bands`, from the handling time: `2 to 3 days`.
     pub fn band_labels(&self) -> [String; 3] {
         let h = self.handling_days;
         [
@@ -63,12 +63,7 @@ impl LateOrders {
 }
 
 impl LateOrders {
-    pub async fn compute(
-        w: &dyn Warehouse,
-        shop: &Shop,
-        settings: &Settings,
-        f: &TimeFrame,
-    ) -> Result<Self> {
+    pub async fn compute(w: &dyn Warehouse, shop: &Shop, settings: &Settings, f: &TimeFrame) -> Result<Self> {
         let days = settings.handling_days as i64;
         // Late: older than the handling time. Due today: reaches it before
         // the day ends.

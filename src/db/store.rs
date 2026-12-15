@@ -12,16 +12,9 @@ use crate::token;
 
 // ---- Credentials -----------------------------------------------------------
 
-/// Store a credential, encrypted. `secret` is whatever the connector needs
-/// (a token, or a small JSON document). `detail` is not secret.
-pub async fn put_credential(
-    pool: &SqlitePool,
-    key: &MasterKey,
-    shop_id: i64,
-    kind: &str,
-    secret: &str,
-    detail: &serde_json::Value,
-) -> Result<()> {
+// Store a credential, encrypted. `secret` is whatever the connector needs
+// (a token, or a small JSON document). `detail` is not secret.
+pub async fn put_credential(pool: &SqlitePool, key: &MasterKey, shop_id: i64, kind: &str, secret: &str, detail: &serde_json::Value) -> Result<()> {
     let (nonce, ciphertext) = key.encrypt(secret.as_bytes())?;
     sqlx::query(
         "INSERT INTO credentials (shop_id, kind, nonce, ciphertext, detail, updated_at) VALUES (?, ?, ?, ?, ?, ?)
@@ -39,37 +32,25 @@ pub async fn put_credential(
     Ok(())
 }
 
-/// The decrypted secret and its detail, if the shop has that credential.
-pub async fn credential(
-    pool: &SqlitePool,
-    key: &MasterKey,
-    shop_id: i64,
-    kind: &str,
-) -> Result<Option<(String, serde_json::Value)>> {
-    let row = sqlx::query(
-        "SELECT nonce, ciphertext, detail FROM credentials WHERE shop_id = ? AND kind = ?",
-    )
-    .bind(shop_id)
-    .bind(kind)
-    .fetch_optional(pool)
-    .await?;
+// The decrypted secret and its detail, if the shop has that credential.
+pub async fn credential(pool: &SqlitePool, key: &MasterKey, shop_id: i64, kind: &str) -> Result<Option<(String, serde_json::Value)>> {
+    let row = sqlx::query("SELECT nonce, ciphertext, detail FROM credentials WHERE shop_id = ? AND kind = ?")
+        .bind(shop_id)
+        .bind(kind)
+        .fetch_optional(pool)
+        .await?;
     let Some(row) = row else { return Ok(None) };
     let plaintext = key.decrypt(
         &row.get::<Vec<u8>, _>("nonce"),
         &row.get::<Vec<u8>, _>("ciphertext"),
     )?;
-    let secret = String::from_utf8(plaintext)
-        .map_err(|_| Error::Crypto("stored credential is not text".into()))?;
-    let detail =
-        serde_json::from_str(&row.get::<String, _>("detail")).unwrap_or(serde_json::Value::Null);
+    let secret = String::from_utf8(plaintext).map_err(|_| Error::Crypto("stored credential is not text".into()))?;
+    let detail = serde_json::from_str(&row.get::<String, _>("detail")).unwrap_or(serde_json::Value::Null);
     Ok(Some((secret, detail)))
 }
 
-/// Which credentials a shop has, with their details. No secrets.
-pub async fn credential_kinds(
-    pool: &SqlitePool,
-    shop_id: i64,
-) -> Result<Vec<(String, serde_json::Value)>> {
+// Which credentials a shop has, with their details. No secrets.
+pub async fn credential_kinds(pool: &SqlitePool, shop_id: i64) -> Result<Vec<(String, serde_json::Value)>> {
     let rows = sqlx::query("SELECT kind, detail FROM credentials WHERE shop_id = ? ORDER BY kind")
         .bind(shop_id)
         .fetch_all(pool)
@@ -77,8 +58,7 @@ pub async fn credential_kinds(
     Ok(rows
         .iter()
         .map(|r| {
-            let detail = serde_json::from_str(&r.get::<String, _>("detail"))
-                .unwrap_or(serde_json::Value::Null);
+            let detail = serde_json::from_str(&r.get::<String, _>("detail")).unwrap_or(serde_json::Value::Null);
             (r.get("kind"), detail)
         })
         .collect())
@@ -98,17 +78,12 @@ pub async fn delete_credential(pool: &SqlitePool, shop_id: i64, kind: &str) -> R
 #[derive(Clone, Debug)]
 pub struct Snapshot {
     pub data: ScreenData,
-    /// When the source data was built.
+    // When the source data was built.
     pub build_time: DateTime<Utc>,
     pub computed_at: DateTime<Utc>,
 }
 
-pub async fn put_snapshot(
-    pool: &SqlitePool,
-    shop_id: i64,
-    data: &ScreenData,
-    build_time: DateTime<Utc>,
-) -> Result<()> {
+pub async fn put_snapshot(pool: &SqlitePool, shop_id: i64, data: &ScreenData, build_time: DateTime<Utc>) -> Result<()> {
     sqlx::query(
         "INSERT INTO metric_snapshots (shop_id, screen, data, build_time, computed_at) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (shop_id, screen) DO UPDATE SET data = excluded.data, build_time = excluded.build_time,
@@ -124,11 +99,7 @@ pub async fn put_snapshot(
     Ok(())
 }
 
-pub async fn snapshot(
-    pool: &SqlitePool,
-    shop_id: i64,
-    kind: ScreenKind,
-) -> Result<Option<Snapshot>> {
+pub async fn snapshot(pool: &SqlitePool, shop_id: i64, kind: ScreenKind) -> Result<Option<Snapshot>> {
     let row = sqlx::query("SELECT data, build_time, computed_at FROM metric_snapshots WHERE shop_id = ? AND screen = ?")
         .bind(shop_id)
         .bind(kind.key())
@@ -157,13 +128,12 @@ pub async fn delete_snapshot(pool: &SqlitePool, shop_id: i64, kind: ScreenKind) 
     Ok(())
 }
 
-/// The screens a shop has numbers for.
+// The screens a shop has numbers for.
 pub async fn snapshot_kinds(pool: &SqlitePool, shop_id: i64) -> Result<Vec<ScreenKind>> {
-    let rows: Vec<(String,)> =
-        sqlx::query_as("SELECT screen FROM metric_snapshots WHERE shop_id = ?")
-            .bind(shop_id)
-            .fetch_all(pool)
-            .await?;
+    let rows: Vec<(String,)> = sqlx::query_as("SELECT screen FROM metric_snapshots WHERE shop_id = ?")
+        .bind(shop_id)
+        .fetch_all(pool)
+        .await?;
     Ok(rows
         .iter()
         .filter_map(|(k,)| ScreenKind::from_key(k))
@@ -175,7 +145,7 @@ pub async fn snapshot_kinds(pool: &SqlitePool, shop_id: i64) -> Result<Vec<Scree
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SourceStatus {
     pub source: String,
-    /// When the warehouse last rebuilt. Other sources leave it empty.
+    // When the warehouse last rebuilt. Other sources leave it empty.
     pub build_time: Option<DateTime<Utc>>,
     pub last_ok_at: Option<DateTime<Utc>>,
     pub last_error: Option<String>,
@@ -183,7 +153,7 @@ pub struct SourceStatus {
 }
 
 impl SourceStatus {
-    /// How long the source has been failing, if its last attempt failed.
+    // How long the source has been failing, if its last attempt failed.
     pub fn failing_since(&self) -> Option<DateTime<Utc>> {
         let error_at = self.last_error_at?;
         match self.last_ok_at {
@@ -194,13 +164,7 @@ impl SourceStatus {
     }
 }
 
-pub async fn source_ok(
-    pool: &SqlitePool,
-    shop_id: i64,
-    source: &str,
-    build_time: Option<DateTime<Utc>>,
-    at: DateTime<Utc>,
-) -> Result<()> {
+pub async fn source_ok(pool: &SqlitePool, shop_id: i64, source: &str, build_time: Option<DateTime<Utc>>, at: DateTime<Utc>) -> Result<()> {
     sqlx::query(
         "INSERT INTO source_status (shop_id, source, build_time, last_ok_at) VALUES (?, ?, ?, ?)
          ON CONFLICT (shop_id, source) DO UPDATE SET
@@ -215,13 +179,7 @@ pub async fn source_ok(
     Ok(())
 }
 
-pub async fn source_failed(
-    pool: &SqlitePool,
-    shop_id: i64,
-    source: &str,
-    error: &str,
-    at: DateTime<Utc>,
-) -> Result<()> {
+pub async fn source_failed(pool: &SqlitePool, shop_id: i64, source: &str, error: &str, at: DateTime<Utc>) -> Result<()> {
     let error: String = error.chars().take(300).collect();
     sqlx::query(
         "INSERT INTO source_status (shop_id, source, last_error, last_error_at) VALUES (?, ?, ?, ?)
@@ -258,11 +216,7 @@ pub async fn source_statuses(pool: &SqlitePool, shop_id: i64) -> Result<Vec<Sour
         .collect())
 }
 
-pub async fn source_status(
-    pool: &SqlitePool,
-    shop_id: i64,
-    source: &str,
-) -> Result<Option<SourceStatus>> {
+pub async fn source_status(pool: &SqlitePool, shop_id: i64, source: &str) -> Result<Option<SourceStatus>> {
     Ok(source_statuses(pool, shop_id)
         .await?
         .into_iter()
@@ -271,7 +225,7 @@ pub async fn source_status(
 
 // ---- Settings links --------------------------------------------------------
 
-/// Make a new link token for a shop's settings page. Returned once.
+// Make a new link token for a shop's settings page. Returned once.
 pub async fn create_settings_link(pool: &SqlitePool, shop_id: i64) -> Result<String> {
     let plaintext = token::generate();
     sqlx::query("INSERT INTO settings_links (shop_id, token_hash, created_at) VALUES (?, ?, ?)")
@@ -283,38 +237,29 @@ pub async fn create_settings_link(pool: &SqlitePool, shop_id: i64) -> Result<Str
     Ok(plaintext)
 }
 
-/// The shop a settings link opens, if the link is real and not revoked.
+// The shop a settings link opens, if the link is real and not revoked.
 pub async fn shop_for_settings_link(pool: &SqlitePool, link_token: &str) -> Result<Option<i64>> {
-    let row: Option<(i64,)> = sqlx::query_as(
-        "SELECT shop_id FROM settings_links WHERE token_hash = ? AND revoked_at IS NULL",
-    )
-    .bind(token::hash(link_token))
-    .fetch_optional(pool)
-    .await?;
+    let row: Option<(i64,)> = sqlx::query_as("SELECT shop_id FROM settings_links WHERE token_hash = ? AND revoked_at IS NULL")
+        .bind(token::hash(link_token))
+        .fetch_optional(pool)
+        .await?;
     Ok(row.map(|r| r.0))
 }
 
-/// Revoke every settings link of a shop. Returns how many stopped working.
+// Revoke every settings link of a shop. Returns how many stopped working.
 pub async fn revoke_settings_links(pool: &SqlitePool, shop_id: i64) -> Result<u64> {
-    let done = sqlx::query(
-        "UPDATE settings_links SET revoked_at = ? WHERE shop_id = ? AND revoked_at IS NULL",
-    )
-    .bind(ts(Utc::now()))
-    .bind(shop_id)
-    .execute(pool)
-    .await?;
+    let done = sqlx::query("UPDATE settings_links SET revoked_at = ? WHERE shop_id = ? AND revoked_at IS NULL")
+        .bind(ts(Utc::now()))
+        .bind(shop_id)
+        .execute(pool)
+        .await?;
     Ok(done.rows_affected())
 }
 
 // ---- OAuth hand-offs -------------------------------------------------------
 
-/// Start an OAuth hand-off. Returns the `state` value to send to the provider.
-pub async fn create_oauth_state(
-    pool: &SqlitePool,
-    shop_id: i64,
-    provider: &str,
-    link_token: &str,
-) -> Result<String> {
+// Start an OAuth hand-off. Returns the `state` value to send to the provider.
+pub async fn create_oauth_state(pool: &SqlitePool, shop_id: i64, provider: &str, link_token: &str) -> Result<String> {
     let state = token::generate();
     sqlx::query("INSERT INTO oauth_states (state_hash, shop_id, provider, link_token, created_at) VALUES (?, ?, ?, ?, ?)")
         .bind(token::hash(&state))
@@ -327,14 +272,9 @@ pub async fn create_oauth_state(
     Ok(state)
 }
 
-/// Finish an OAuth hand-off: returns `(shop_id, link_token)` if `state` was
-/// issued for this provider in the last 15 minutes. A state works once.
-pub async fn take_oauth_state(
-    pool: &SqlitePool,
-    state: &str,
-    provider: &str,
-    now: DateTime<Utc>,
-) -> Result<Option<(i64, String)>> {
+// Finish an OAuth hand-off: returns `(shop_id, link_token)` if `state` was
+// issued for this provider in the last 15 minutes. A state works once.
+pub async fn take_oauth_state(pool: &SqlitePool, state: &str, provider: &str, now: DateTime<Utc>) -> Result<Option<(i64, String)>> {
     let hash = token::hash(state);
     let row = sqlx::query("SELECT shop_id, link_token, created_at FROM oauth_states WHERE state_hash = ? AND provider = ?")
         .bind(&hash)

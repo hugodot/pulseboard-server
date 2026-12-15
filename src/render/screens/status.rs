@@ -14,7 +14,7 @@ fn centred(c: &mut Canvas, y: i32, font: Font, text: &str) {
     c.text_center(200, y, font, text, BLACK);
 }
 
-/// First wake after provisioning: "Hello, <store name>".
+// First wake after provisioning: "Hello, <store name>".
 pub fn hello(store: &str, f: &Frame) -> Canvas {
     let mut c = Canvas::new();
     centred(&mut c, 38, BIG, "Hello,");
@@ -29,8 +29,8 @@ pub fn hello(store: &str, f: &Frame) -> Canvas {
     c
 }
 
-/// The warehouse has not rebuilt for hours, so the numbers would mislead.
-/// `last_updated` is when it last did, in the store's time: `Tue 11:05`.
+// The warehouse has not rebuilt for hours, so the numbers would mislead.
+// `last_updated` is when it last did, in the store's time: `Tue 11:05`.
 pub fn data_delayed(last_updated: &str, f: &Frame) -> Canvas {
     let mut c = Canvas::new();
     centred(&mut c, 46, BIG, "Data delayed");
@@ -43,7 +43,7 @@ pub fn data_delayed(last_updated: &str, f: &Frame) -> Canvas {
     c
 }
 
-/// The shop's numbers have not been worked out yet (first minutes only).
+// The shop's numbers have not been worked out yet (first minutes only).
 pub fn getting_ready(f: &Frame) -> Canvas {
     let mut c = Canvas::new();
     centred(&mut c, 46, BIG, "Almost ready");

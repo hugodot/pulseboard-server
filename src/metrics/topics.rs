@@ -9,22 +9,21 @@ use crate::metrics::TimeFrame;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Topics {
-    /// Tags on the most tickets in seven days, most first. A ticket with two
-    /// tags counts once under each.
+    // Tags on the most tickets in seven days, most first. A ticket with two
+    // tags counts once under each.
     pub tags: Vec<(String, u32)>,
-    /// Every ticket in the seven days, tagged or not.
+    // Every ticket in the seven days, tagged or not.
     pub tickets: u32,
-    /// Every ticket in the seven days before.
+    // Every ticket in the seven days before.
     pub prev_tickets: u32,
 }
 
 impl Topics {
     pub fn change_percent(&self) -> Option<f64> {
-        (self.prev_tickets > 0)
-            .then(|| (self.tickets as f64 / self.prev_tickets as f64 - 1.0) * 100.0)
+        (self.prev_tickets > 0).then(|| (self.tickets as f64 / self.prev_tickets as f64 - 1.0) * 100.0)
     }
 
-    /// Share of all tickets carrying the top tag.
+    // Share of all tickets carrying the top tag.
     pub fn top_share_percent(&self) -> Option<f64> {
         let top = self.tags.first()?;
         (self.tickets > 0).then(|| top.1 as f64 / self.tickets as f64 * 100.0)
@@ -45,7 +44,7 @@ impl Topics {
     }
 }
 
-/// A Gorgias tag as a reader would write it: `order-status` -> `Order status`.
+// A Gorgias tag as a reader would write it: `order-status` -> `Order status`.
 pub fn tag_label(tag: &str) -> String {
     let spaced = tag.trim().replace(['-', '_'], " ");
     let mut chars = spaced.chars();

@@ -18,15 +18,15 @@ use crate::error::{Error, Result};
 pub struct AppState {
     pub config: Arc<Config>,
     pub db: SqlitePool,
-    /// Every shop reads the example warehouse for now. A real Upcroft
-    /// connection is another implementation of the same trait.
+    // Every shop reads the example warehouse for now. A real Upcroft
+    // connection is another implementation of the same trait.
     pub warehouse: Arc<dyn Warehouse>,
     pub clock: Arc<dyn Clock>,
     pub shopify: Arc<Shopify>,
 }
 
 impl AppState {
-    /// Open the database and build the connectors.
+    // Open the database and build the connectors.
     pub async fn build(config: Config) -> Result<Self> {
         let db = db::open(&config.database).await?;
         Self::assemble(
@@ -37,14 +37,9 @@ impl AppState {
         )
     }
 
-    /// Put a state together from parts. Tests pass their own clock and
-    /// warehouse.
-    pub fn assemble(
-        config: Config,
-        db: SqlitePool,
-        warehouse: Arc<dyn Warehouse>,
-        clock: Arc<dyn Clock>,
-    ) -> Result<Self> {
+    // Put a state together from parts. Tests pass their own clock and
+    // warehouse.
+    pub fn assemble(config: Config, db: SqlitePool, warehouse: Arc<dyn Warehouse>, clock: Arc<dyn Clock>) -> Result<Self> {
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(30))
             .connect_timeout(Duration::from_secs(10))

@@ -14,22 +14,22 @@ pub const VALUE: Font = Font::sans_bold(21);
 pub const ROW: Font = Font::sans_bold(15);
 pub const FOOTER: Font = Font::mono(12);
 
-/// Left and right edge of everything on the panel.
+// Left and right edge of everything on the panel.
 pub const LEFT: i32 = 14;
 pub const RIGHT: i32 = 386;
-/// The body sits between the header rule and the footer rule.
+// The body sits between the header rule and the footer rule.
 pub const BODY_TOP: i32 = 80;
 pub const BODY_BOTTOM: i32 = 259;
-/// Left edge of the text in either sidebar.
+// Left edge of the text in either sidebar.
 pub const SIDEBAR_X: i32 = 282;
 pub const PANEL_X: i32 = 262;
 
-/// What goes in the footer.
+// What goes in the footer.
 #[derive(Clone, Debug)]
 pub struct Frame {
-    /// The store's name. `None` means the numbers are example data.
+    // The store's name. `None` means the numbers are example data.
     pub store: Option<String>,
-    /// When the data was last built, in the store's time zone: `14:30`.
+    // When the data was last built, in the store's time zone: `14:30`.
     pub updated: String,
 }
 
@@ -50,7 +50,7 @@ pub enum Trend {
 }
 
 impl Trend {
-    /// Up for a positive change, down for a negative one.
+    // Up for a positive change, down for a negative one.
     pub fn of(change: f64) -> Self {
         if change > 0.0 {
             Trend::Up
@@ -65,15 +65,15 @@ impl Trend {
 pub struct Header<'a> {
     pub title: &'a str,
     pub subtitle: &'a str,
-    /// The big number, top right.
+    // The big number, top right.
     pub number: &'a str,
-    /// The black tag under the number: an arrow and a few words.
+    // The black tag under the number: an arrow and a few words.
     pub badge: Option<(Trend, String)>,
-    /// The number has crossed the shop's threshold: the header turns black.
+    // The number has crossed the shop's threshold: the header turns black.
     pub loud: bool,
 }
 
-/// Widths of the arrow's rows, top to bottom, for an up arrow.
+// Widths of the arrow's rows, top to bottom, for an up arrow.
 const ARROW_ROWS: [i32; 8] = [1, 3, 3, 5, 5, 7, 7, 9];
 
 fn arrow(c: &mut Canvas, centre_x: i32, top: i32, trend: Trend, color: u8) {
@@ -87,7 +87,7 @@ fn arrow(c: &mut Canvas, centre_x: i32, top: i32, trend: Trend, color: u8) {
     }
 }
 
-/// Top of the text origin that puts a font's digits on the given baseline.
+// Top of the text origin that puts a font's digits on the given baseline.
 fn origin_for_baseline(font: Font, baseline: i32) -> i32 {
     let ink = font.layout("0").ink().expect("digits have ink");
     baseline - ink.3
@@ -150,12 +150,12 @@ pub fn footer(c: &mut Canvas, frame: &Frame) {
     }
 }
 
-/// The thin sidebar: a vertical rule with up to three numbers beside it.
+// The thin sidebar: a vertical rule with up to three numbers beside it.
 pub fn divider(c: &mut Canvas) {
     c.fill(Rect::new(270, BODY_TOP, 2, BODY_BOTTOM - BODY_TOP), BLACK);
 }
 
-/// One number in the thin sidebar: a label, the value, and an optional note.
+// One number in the thin sidebar: a label, the value, and an optional note.
 pub fn stat(c: &mut Canvas, y: i32, label: &str, value: &str, note: Option<&str>) {
     c.text(SIDEBAR_X, y, LABEL, label, BLACK);
     let font = fit(value, &[21, 18, 16, 15], RIGHT - SIDEBAR_X + 1);
@@ -172,34 +172,26 @@ pub fn stat(c: &mut Canvas, y: i32, label: &str, value: &str, note: Option<&str>
     }
 }
 
-/// The black panel that carries the number to act on.
+// The black panel that carries the number to act on.
 pub fn dark_panel(c: &mut Canvas) {
     c.fill(Rect::new(250, BODY_TOP, 137, BODY_BOTTOM - BODY_TOP), BLACK);
 }
 
-/// The thin white rule between the two halves of the black panel.
+// The thin white rule between the two halves of the black panel.
 pub fn panel_rule(c: &mut Canvas, y: i32) {
     c.fill(Rect::new(PANEL_X, y, 113, 1), WHITE);
 }
 
-/// A labelled row with a proportion bar under it, as on the late-orders and
-/// response screens. `y` is the top of the label; the bar sits `bar_dy` below.
-pub fn bar_row(
-    c: &mut Canvas,
-    y: i32,
-    bar_dy: i32,
-    label: &str,
-    value: &str,
-    share: f64,
-    width: i32,
-) {
+// A labelled row with a proportion bar under it, as on the late-orders and
+// response screens. `y` is the top of the label; the bar sits `bar_dy` below.
+pub fn bar_row(c: &mut Canvas, y: i32, bar_dy: i32, label: &str, value: &str, share: f64, width: i32) {
     let label = ellipsize(label, ROW, width - ROW.width(value) - 12);
     c.text(LEFT, y, ROW, &label, BLACK);
     c.text_right(LEFT + width - 1, y, ROW, value, BLACK);
     proportion_bar(c, LEFT, y + bar_dy, width, share);
 }
 
-/// A 6-pixel bar: an outlined track with the left part filled.
+// A 6-pixel bar: an outlined track with the left part filled.
 pub fn proportion_bar(c: &mut Canvas, x: i32, y: i32, width: i32, share: f64) {
     c.outline(Rect::new(x, y, width, 6), 1, BLACK);
     let inner = share.clamp(0.0, 1.0) * (width - 1) as f64;
@@ -207,8 +199,8 @@ pub fn proportion_bar(c: &mut Canvas, x: i32, y: i32, width: i32, share: f64) {
     c.fill(Rect::new(x, y + 1, filled.min(width), 4), BLACK);
 }
 
-/// Python's `round()`: exact halves go to the even number. The designs were
-/// drawn with it, and a bar that ends on a half pixel shows the difference.
+// Python's `round()`: exact halves go to the even number. The designs were
+// drawn with it, and a bar that ends on a half pixel shows the difference.
 pub fn round_half_even(v: f64) -> f64 {
     let floor = v.floor();
     if v - floor == 0.5 {
@@ -222,8 +214,8 @@ pub fn round_half_even(v: f64) -> f64 {
     }
 }
 
-/// A ranked row: `1  Merino Crew  96` with a bar under it, as on the
-/// best-sellers screen. `i` is the row, 0 to 4.
+// A ranked row: `1  Merino Crew  96` with a bar under it, as on the
+// best-sellers screen. `i` is the row, 0 to 4.
 pub fn ranked_row(c: &mut Canvas, i: i32, name: &str, value: &str, share: f64) {
     let y = 86 + 33 * i;
     c.text(
@@ -244,20 +236,20 @@ pub fn ranked_row(c: &mut Canvas, i: i32, name: &str, value: &str, share: f64) {
     c.fill(Rect::new(bar.x, bar.y, filled.min(bar.w), bar.h), BLACK);
 }
 
-/// Left edges of the seven day columns in a week chart, 23 pixels wide each,
-/// and of the weekday letters under them.
+// Left edges of the seven day columns in a week chart, 23 pixels wide each,
+// and of the weekday letters under them.
 pub const WEEK_BAR_X: [i32; 7] = [22, 56, 90, 125, 159, 193, 227];
 pub const WEEK_LETTER_X: [i32; 7] = [29, 63, 98, 132, 166, 201, 235];
 pub const WEEK_BAR_W: i32 = 23;
-/// Charts stand on a rule at this y; bars end on the row above it.
+// Charts stand on a rule at this y; bars end on the row above it.
 pub const CHART_FLOOR: i32 = 231;
 
-/// The rule a bar chart stands on.
+// The rule a bar chart stands on.
 pub fn chart_floor(c: &mut Canvas) {
     c.fill(Rect::new(LEFT, CHART_FLOOR, 243, 2), BLACK);
 }
 
-/// Weekday letters under a seven-day chart whose first day is `first_weekday`.
+// Weekday letters under a seven-day chart whose first day is `first_weekday`.
 pub fn week_letters(c: &mut Canvas, first_weekday: u8) {
     for (i, x) in WEEK_LETTER_X.iter().enumerate() {
         let letter = crate::metrics::format::weekday_letter(first_weekday + i as u8);
@@ -265,12 +257,12 @@ pub fn week_letters(c: &mut Canvas, first_weekday: u8) {
     }
 }
 
-/// A small arrow in the black panel, beside a percentage.
+// A small arrow in the black panel, beside a percentage.
 pub fn panel_arrow(c: &mut Canvas, top: i32, trend: Trend) {
     arrow(c, PANEL_X + 4, top, trend, WHITE);
 }
 
-/// The first of `sizes` (bold sans) at which `text` fits in `max_width`.
+// The first of `sizes` (bold sans) at which `text` fits in `max_width`.
 pub fn fit(text: &str, sizes: &[u8], max_width: i32) -> Font {
     sizes
         .iter()
@@ -279,7 +271,7 @@ pub fn fit(text: &str, sizes: &[u8], max_width: i32) -> Font {
         .unwrap_or(Font::sans_bold(*sizes.last().expect("at least one size")))
 }
 
-/// Cut `text` to fit `max_width`, ending in an ellipsis when cut.
+// Cut `text` to fit `max_width`, ending in an ellipsis when cut.
 pub fn ellipsize(text: &str, font: Font, max_width: i32) -> String {
     if font.width(text) <= max_width {
         return text.to_string();
@@ -295,8 +287,8 @@ pub fn ellipsize(text: &str, font: Font, max_width: i32) -> String {
     String::new()
 }
 
-/// Break `text` into at most `max_lines` lines of `max_width`, on spaces.
-/// The last line is cut with an ellipsis if there is more.
+// Break `text` into at most `max_lines` lines of `max_width`, on spaces.
+// The last line is cut with an ellipsis if there is more.
 pub fn wrap(text: &str, font: Font, max_width: i32, max_lines: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut current = String::new();

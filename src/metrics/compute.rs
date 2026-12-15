@@ -3,30 +3,22 @@
 use chrono::{DateTime, Utc};
 
 use super::orders::DailyOrders;
-use super::{
-    BestSellers, Customers, LateOrders, Refunds, Response, SalesToday, Satisfaction, ScreenData,
-    ThisWeek, TimeFrame, Topics, WhereIsIt,
-};
+use super::{BestSellers, Customers, LateOrders, Refunds, Response, SalesToday, Satisfaction, ScreenData, ThisWeek, TimeFrame, Topics, WhereIsIt};
 use crate::data::warehouse::Warehouse;
 use crate::db::shops::Shop;
 use crate::error::Result;
 use crate::settings::Settings;
 
 pub struct Computed {
-    /// The moment and time zone the numbers are for.
+    // The moment and time zone the numbers are for.
     pub frame: TimeFrame,
-    /// The ten screens that need only the warehouse.
+    // The ten screens that need only the warehouse.
     pub screens: Vec<ScreenData>,
 }
 
-/// Compute the warehouse screens as of `build_time`, the moment the
-/// warehouse was last rebuilt.
-pub async fn warehouse_screens(
-    w: &dyn Warehouse,
-    shop: &Shop,
-    settings: &Settings,
-    build_time: DateTime<Utc>,
-) -> Result<Computed> {
+// Compute the warehouse screens as of `build_time`, the moment the
+// warehouse was last rebuilt.
+pub async fn warehouse_screens(w: &dyn Warehouse, shop: &Shop, settings: &Settings, build_time: DateTime<Utc>) -> Result<Computed> {
     let f = TimeFrame::new(shop.timezone, build_time);
     let daily = DailyOrders::load(w, shop, &f).await?;
 
@@ -60,8 +52,8 @@ mod tests {
         warehouse_screens(&w, shop, settings, built).await.unwrap()
     }
 
-    /// The headline check: fixed SQL over the example warehouse gives exactly
-    /// the numbers on the designs, for every warehouse screen.
+    // The headline check: fixed SQL over the example warehouse gives exactly
+    // the numbers on the designs, for every warehouse screen.
     #[tokio::test]
     async fn the_example_warehouse_reproduces_every_example_screen() {
         let c = computed(&example_shop(), &Settings::default()).await;

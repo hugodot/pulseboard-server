@@ -3,9 +3,7 @@
 use crate::metrics::WhereIsIt;
 use crate::metrics::format::{percent0, weekday_letter, weekday_short};
 use crate::render::canvas::{BLACK, Canvas, Rect};
-use crate::render::frame::{
-    self, CHART_FLOOR, Frame, Header, LABEL, LEFT, NOTE, Trend, round_half_even,
-};
+use crate::render::frame::{self, CHART_FLOOR, Frame, Header, LABEL, LEFT, NOTE, Trend, round_half_even};
 
 const BAR_W: i32 = 21;
 const PLOT_H: f64 = 112.0;

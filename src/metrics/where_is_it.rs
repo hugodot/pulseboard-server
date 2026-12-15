@@ -10,19 +10,19 @@ use crate::settings::Settings;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct WhereIsIt {
-    /// Tickets so far today.
+    // Tickets so far today.
     pub today: u32,
-    /// The same weekday last week, up to the same time of day.
+    // The same weekday last week, up to the same time of day.
     pub last_week_to_now: u32,
-    /// The last seven complete days, oldest first.
+    // The last seven complete days, oldest first.
     pub per_day: [u32; 7],
-    /// Today's weekday, Monday = 0.
+    // Today's weekday, Monday = 0.
     pub weekday: u8,
-    /// These tickets still waiting for a reply.
+    // These tickets still waiting for a reply.
     pub unanswered: u32,
-    /// Late orders, from screen 2: the likely cause.
+    // Late orders, from screen 2: the likely cause.
     pub late_to_ship: u32,
-    /// Every ticket today, for the share.
+    // Every ticket today, for the share.
     pub all_tickets_today: u32,
 }
 
@@ -36,8 +36,7 @@ impl WhereIsIt {
     }
 
     pub fn share_percent(&self) -> Option<f64> {
-        (self.all_tickets_today > 0)
-            .then(|| self.today as f64 / self.all_tickets_today as f64 * 100.0)
+        (self.all_tickets_today > 0).then(|| self.today as f64 / self.all_tickets_today as f64 * 100.0)
     }
 
     pub fn example() -> Self {
@@ -53,7 +52,7 @@ impl WhereIsIt {
     }
 }
 
-/// Words in a subject that mark a "where is my order?" ticket with no tag.
+// Words in a subject that mark a "where is my order?" ticket with no tag.
 const SUBJECT_PHRASES: [&str; 8] = [
     "where is my order",
     "where's my order",
@@ -65,8 +64,8 @@ const SUBJECT_PHRASES: [&str; 8] = [
     "order status",
 ];
 
-/// Does a ticket ask where an order is? Yes if it carries one of the shop's
-/// tags for that, or else if its subject says so.
+// Does a ticket ask where an order is? Yes if it carries one of the shop's
+// tags for that, or else if its subject says so.
 pub fn is_wismo(subject: &str, tags: &[String], wismo_tags: &[String]) -> bool {
     let tagged = tags
         .iter()
@@ -75,7 +74,7 @@ pub fn is_wismo(subject: &str, tags: &[String], wismo_tags: &[String]) -> bool {
     tagged || SUBJECT_PHRASES.iter().any(|p| subject.contains(p))
 }
 
-/// A ticket with all its tags, from rows that carry one tag each.
+// A ticket with all its tags, from rows that carry one tag each.
 pub struct TaggedTicket {
     pub id: i64,
     pub subject: String,
@@ -83,11 +82,8 @@ pub struct TaggedTicket {
     pub tags: Vec<String>,
 }
 
-/// Fold one-row-per-tag results into tickets, keeping their order.
-pub fn group_by_ticket(
-    rows: &[crate::data::warehouse::Row],
-    time_column: &str,
-) -> Result<Vec<TaggedTicket>> {
+// Fold one-row-per-tag results into tickets, keeping their order.
+pub fn group_by_ticket(rows: &[crate::data::warehouse::Row], time_column: &str) -> Result<Vec<TaggedTicket>> {
     let mut out: Vec<TaggedTicket> = Vec::new();
     for row in rows {
         let id = row.int("ticket_id")?;
@@ -107,14 +103,8 @@ pub fn group_by_ticket(
 }
 
 impl WhereIsIt {
-    /// `late_to_ship` comes from screen 2, so the two screens always agree.
-    pub async fn compute(
-        w: &dyn Warehouse,
-        shop: &Shop,
-        settings: &Settings,
-        f: &TimeFrame,
-        late_to_ship: u32,
-    ) -> Result<Self> {
+    // `late_to_ship` comes from screen 2, so the two screens always agree.
+    pub async fn compute(w: &dyn Warehouse, shop: &Shop, settings: &Settings, f: &TimeFrame, late_to_ship: u32) -> Result<Self> {
         let params: [Param; 2] = [f.week_start().into(), f.now.into()];
         let rows = w
             .query(shop, include_str!("sql/wismo_tickets.sql"), &params)

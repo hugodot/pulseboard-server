@@ -16,7 +16,7 @@ impl Clock for SystemClock {
     }
 }
 
-/// A clock that only moves when told to.
+// A clock that only moves when told to.
 #[derive(Clone)]
 pub struct FixedClock(Arc<Mutex<DateTime<Utc>>>);
 

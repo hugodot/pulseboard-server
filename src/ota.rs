@@ -13,7 +13,7 @@ use crate::config::Config;
 
 pub type Version = (u32, u32, u32);
 
-/// `0.2.0` -> `(0, 2, 0)`.
+// `0.2.0` -> `(0, 2, 0)`.
 pub fn parse_version(text: &str) -> Option<Version> {
     let mut parts = text.trim().split('.');
     let version = (
@@ -24,12 +24,12 @@ pub fn parse_version(text: &str) -> Option<Version> {
     parts.next().is_none().then_some(version)
 }
 
-/// `pulseboard-0.3.0.bin` -> `(0, 3, 0)`. Anything else is not firmware.
+// `pulseboard-0.3.0.bin` -> `(0, 3, 0)`. Anything else is not firmware.
 pub fn version_of_file(name: &str) -> Option<Version> {
     parse_version(name.strip_prefix("pulseboard-")?.strip_suffix(".bin")?)
 }
 
-/// The newest firmware image in the folder, if there is one.
+// The newest firmware image in the folder, if there is one.
 pub fn newest(dir: &Path) -> Option<(Version, String)> {
     std::fs::read_dir(dir)
         .ok()?
@@ -40,13 +40,9 @@ pub fn newest(dir: &Path) -> Option<(Version, String)> {
         .max()
 }
 
-/// The address to send a device for its update, or `None` if it should stay
-/// as it is.
-pub fn firmware_url(
-    config: &Config,
-    device_version: Option<&str>,
-    rollout: bool,
-) -> Option<String> {
+// The address to send a device for its update, or `None` if it should stay
+// as it is.
+pub fn firmware_url(config: &Config, device_version: Option<&str>, rollout: bool) -> Option<String> {
     if !rollout || !config.public_url.starts_with("https://") {
         return None;
     }

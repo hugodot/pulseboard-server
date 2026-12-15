@@ -9,39 +9,38 @@ use crate::metrics::TimeFrame;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SalesToday {
-    /// Sales so far today, in cents. Sales are order totals, so they include
-    /// tax and shipping.
+    // Sales so far today, in cents. Sales are order totals, so they include
+    // tax and shipping.
     pub sales_cents: i64,
     pub orders: u32,
-    /// The same weekday last week, up to the same time of day.
+    // The same weekday last week, up to the same time of day.
     pub last_week_to_now_cents: i64,
     pub last_week_to_now_orders: u32,
-    /// The whole of that day last week.
+    // The whole of that day last week.
     pub last_week_total_cents: i64,
-    /// Running total today at the end of each full hour so far. Starts at
-    /// hour 1; the current part-hour is `sales_cents` at `now_hour`.
+    // Running total today at the end of each full hour so far. Starts at
+    // hour 1; the current part-hour is `sales_cents` at `now_hour`.
     pub today_by_hour_cents: Vec<i64>,
-    /// Running total last week at the end of each hour, 24 values.
+    // Running total last week at the end of each hour, 24 values.
     pub last_week_by_hour_cents: Vec<i64>,
-    /// Time of day the numbers are for, in hours: 14.5 is 14:30.
+    // Time of day the numbers are for, in hours: 14.5 is 14:30.
     pub now_hour: f64,
-    /// Monday = 0.
+    // Monday = 0.
     pub weekday: u8,
     pub currency: String,
 }
 
 impl SalesToday {
-    /// Change against last week to the same time, in percent.
+    // Change against last week to the same time, in percent.
     pub fn change_percent(&self) -> Option<f64> {
-        (self.last_week_to_now_cents > 0)
-            .then(|| (self.sales_cents as f64 / self.last_week_to_now_cents as f64 - 1.0) * 100.0)
+        (self.last_week_to_now_cents > 0).then(|| (self.sales_cents as f64 / self.last_week_to_now_cents as f64 - 1.0) * 100.0)
     }
 
     pub fn average_order_cents(&self) -> Option<i64> {
         (self.orders > 0).then(|| (self.sales_cents as f64 / self.orders as f64).round() as i64)
     }
 
-    /// Today so far, plus the rest of last week's day scaled by today's lead.
+    // Today so far, plus the rest of last week's day scaled by today's lead.
     pub fn on_pace_for_cents(&self) -> Option<i64> {
         (self.last_week_to_now_cents > 0).then(|| {
             let lead = self.sales_cents as f64 / self.last_week_to_now_cents as f64;
@@ -50,7 +49,7 @@ impl SalesToday {
         })
     }
 
-    /// Where the pace line would be at `hour`, for hours after now.
+    // Where the pace line would be at `hour`, for hours after now.
     pub fn pace_at_hour_cents(&self, last_week_running_cents: i64) -> Option<i64> {
         (self.last_week_to_now_cents > 0).then(|| {
             let lead = self.sales_cents as f64 / self.last_week_to_now_cents as f64;
@@ -59,7 +58,7 @@ impl SalesToday {
         })
     }
 
-    /// The numbers on the design PNG.
+    // The numbers on the design PNG.
     pub fn example() -> Self {
         Self {
             sales_cents: 388_000,
@@ -74,8 +73,7 @@ impl SalesToday {
             .map(|d| d * 100)
             .collect(),
             last_week_by_hour_cents: [
-                180, 240, 300, 320, 360, 420, 540, 720, 1080, 1440, 1920, 2400, 2880, 3300, 3740,
-                4150, 4580, 4950, 5330, 5750, 6220, 6590, 6820, 6960,
+                180, 240, 300, 320, 360, 420, 540, 720, 1080, 1440, 1920, 2400, 2880, 3300, 3740, 4150, 4580, 4950, 5330, 5750, 6220, 6590, 6820, 6960,
             ]
             .iter()
             .map(|d| d * 100)

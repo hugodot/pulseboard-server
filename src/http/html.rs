@@ -51,7 +51,7 @@ th { border-bottom: 2px solid var(--ink); }
 .save { position: sticky; bottom: 0; padding: 12px 0; background: var(--paper); border-top: 1px solid var(--line); margin-top: 24px; }
 ";
 
-/// A whole page. `body` must already be escaped where it needs to be.
+// A whole page. `body` must already be escaped where it needs to be.
 pub fn page(title: &str, wide: bool, body: &str) -> Html<String> {
     Html(format!(
         "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\

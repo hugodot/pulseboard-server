@@ -49,9 +49,7 @@ async fn serve(state: AppState) -> pulseboardserver::error::Result<()> {
         tracing::warn!("PULSEBOARD_MASTER_KEY is not set: accounts cannot be connected");
     }
     if config.admin_token.is_none() {
-        tracing::warn!(
-            "PULSEBOARD_ADMIN_TOKEN is not set: there is no /admin page, and devices can only be registered with the `device register` command"
-        );
+        tracing::warn!("PULSEBOARD_ADMIN_TOKEN is not set: there is no /admin page, and devices can only be registered with the `device register` command");
     }
 
     // Work the numbers out once before the first device asks, then keep

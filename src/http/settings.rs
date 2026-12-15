@@ -25,7 +25,7 @@ use crate::settings::Settings;
 use crate::show;
 use crate::state::AppState;
 
-/// The shop a link opens. An unknown or revoked link is a plain 404.
+// The shop a link opens. An unknown or revoked link is a plain 404.
 pub async fn shop_for(state: &AppState, link: &str) -> AppResult<Shop> {
     let shop_id = store::shop_for_settings_link(&state.db, link)
         .await?
@@ -43,7 +43,7 @@ fn optional<T: ToString>(value: Option<T>) -> String {
     value.map(|v| v.to_string()).unwrap_or_default()
 }
 
-/// The shop's own Gorgias tags, for the "where is my order?" picker.
+// The shop's own Gorgias tags, for the "where is my order?" picker.
 async fn gorgias_tags(state: &AppState, shop: &Shop) -> Vec<String> {
     let rows = state
         .warehouse
@@ -55,13 +55,7 @@ async fn gorgias_tags(state: &AppState, shop: &Shop) -> Vec<String> {
         .collect()
 }
 
-async fn render(
-    state: &AppState,
-    shop: &Shop,
-    link: &str,
-    settings: &Settings,
-    notice: Option<(&str, bool)>,
-) -> AppResult<Html<String>> {
+async fn render(state: &AppState, shop: &Shop, link: &str, settings: &Settings, notice: Option<(&str, bool)>) -> AppResult<Html<String>> {
     let link = escape(link);
     let mut b = format!(
         "<h1>{}</h1><p class=\"soft\">Your Pulseboard settings. Changes reach the screen at its next update, within about 10 minutes.</p>",
@@ -85,9 +79,7 @@ async fn render(
     for kind in settings.screens.iter().copied().chain(rest) {
         let chosen = settings.screens.contains(&kind);
         let hint = match kind.needs() {
-            Needs::Shopify if !available.contains(&kind) => {
-                " <span class=\"soft\">(shows once Shopify is connected)</span>"
-            }
+            Needs::Shopify if !available.contains(&kind) => " <span class=\"soft\">(shows once Shopify is connected)</span>",
             _ => "",
         };
         b += &format!(
@@ -208,9 +200,7 @@ async fn render(
             );
         }
         None if config.shopify.is_some() && config.master_key.is_some() => {
-            b += &format!(
-                "not connected. <a href=\"/s/{link}/connect/shopify\">Connect Shopify</a>"
-            );
+            b += &format!("not connected. <a href=\"/s/{link}/connect/shopify\">Connect Shopify</a>");
         }
         None => b += "<span class=\"soft\">not available yet.</span>",
     }
@@ -268,15 +258,11 @@ pub async fn page_handler(state: &AppState, link: &str, notice: Notice) -> AppRe
     render(state, &shop, link, &settings, notice).await
 }
 
-pub async fn page(
-    State(state): State<AppState>,
-    Path(link): Path<String>,
-    Query(notice): Query<Notice>,
-) -> AppResult<Html<String>> {
+pub async fn page(State(state): State<AppState>, Path(link): Path<String>, Query(notice): Query<Notice>) -> AppResult<Html<String>> {
     page_handler(&state, &link, notice).await
 }
 
-/// Read the posted form on top of the shop's current settings.
+// Read the posted form on top of the shop's current settings.
 pub fn settings_from_form(current: &Settings, form: &[(String, String)]) -> Settings {
     let one = |name: &str| form.iter().find(|(k, _)| k == name).map(|(_, v)| v.trim());
     let many = |name: &str| -> Vec<&str> {
@@ -326,11 +312,7 @@ pub fn settings_from_form(current: &Settings, form: &[(String, String)]) -> Sett
     s
 }
 
-pub async fn save(
-    State(state): State<AppState>,
-    Path(link): Path<String>,
-    Form(form): Form<Vec<(String, String)>>,
-) -> AppResult<Response> {
+pub async fn save(State(state): State<AppState>, Path(link): Path<String>, Form(form): Form<Vec<(String, String)>>) -> AppResult<Response> {
     let shop = shop_for(&state, &link).await?;
     let current = shops::settings(&state.db, shop.id).await?;
     let wanted = settings_from_form(&current, &form);
@@ -353,11 +335,8 @@ pub async fn save(
     Ok(Redirect::to(&format!("/s/{link}?saved=1")).into_response())
 }
 
-/// `GET /s/<link>/preview/<screen>.png`: the screen as the device shows it.
-pub async fn preview(
-    State(state): State<AppState>,
-    Path((link, file)): Path<(String, String)>,
-) -> AppResult<Response> {
+// `GET /s/<link>/preview/<screen>.png`: the screen as the device shows it.
+pub async fn preview(State(state): State<AppState>, Path((link, file)): Path<(String, String)>) -> AppResult<Response> {
     let shop = shop_for(&state, &link).await?;
     let kind = file
         .strip_suffix(".png")

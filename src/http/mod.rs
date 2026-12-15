@@ -41,13 +41,13 @@ async fn root() -> &'static str {
     "Pulseboard server\n"
 }
 
-/// Liveness probe.
+// Liveness probe.
 async fn healthz() -> &'static str {
     "ok"
 }
 
-/// The firmware's bench option "POST to a connection-test address" calls
-/// this to prove a device can reach the server. It only logs.
+// The firmware's bench option "POST to a connection-test address" calls
+// this to prove a device can reach the server. It only logs.
 async fn connection_test() -> StatusCode {
     tracing::info!("connection test received");
     StatusCode::OK

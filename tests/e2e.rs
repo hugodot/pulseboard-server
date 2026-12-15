@@ -27,19 +27,14 @@ fn at(text: &str) -> DateTime<Utc> {
         .with_timezone(&Utc)
 }
 
-/// The example data, presented as if it were a shop's real warehouse: the
-/// footer names the store, and stale data is noticed.
+// The example data, presented as if it were a shop's real warehouse: the
+// footer names the store, and stale data is noticed.
 struct RealWarehouse {
     inner: FixtureWarehouse,
 }
 
 impl Warehouse for RealWarehouse {
-    fn query<'a>(
-        &'a self,
-        shop: &'a Shop,
-        sql: &'a str,
-        params: &'a [Param],
-    ) -> BoxFuture<'a, Result<Vec<Row>>> {
+    fn query<'a>(&'a self, shop: &'a Shop, sql: &'a str, params: &'a [Param]) -> BoxFuture<'a, Result<Vec<Row>>> {
         self.inner.query(shop, sql, params)
     }
     fn last_build_time<'a>(&'a self, shop: &'a Shop) -> BoxFuture<'a, Result<DateTime<Utc>>> {
@@ -55,8 +50,8 @@ struct Server {
 }
 
 impl Server {
-    /// A server whose clock reads 14:30 on the example day in New York,
-    /// with one shop.
+    // A server whose clock reads 14:30 on the example day in New York,
+    // with one shop.
     async fn start(config: Config, example: bool) -> Server {
         let clock = FixedClock::new(seed::now(chrono_tz::America::New_York));
         let warehouse: Arc<dyn Warehouse> = if example {
@@ -99,8 +94,8 @@ impl Server {
         shops::require(&self.state.db, SHOP).await.unwrap()
     }
 
-    /// Register one unit with the shop, the way we would before boxing.
-    /// Returns its token, which is what provisioning writes onto the device.
+    // Register one unit with the shop, the way we would before boxing.
+    // Returns its token, which is what provisioning writes onto the device.
     async fn register_unit(&self) -> String {
         let out = cli::run(
             &self.state,
@@ -117,14 +112,8 @@ impl Server {
         token_in(&out)
     }
 
-    /// One wake-up of the device.
-    async fn wake(
-        &self,
-        token: &str,
-        reason: &str,
-        etag: Option<&str>,
-        firmware: &str,
-    ) -> reqwest::Response {
+    // One wake-up of the device.
+    async fn wake(&self, token: &str, reason: &str, etag: Option<&str>, firmware: &str) -> reqwest::Response {
         let mut request = self
             .http
             .get(format!("{}/devices/screen", self.base))
@@ -144,7 +133,7 @@ impl Server {
         request.send().await.unwrap()
     }
 
-    /// What the server should draw for a screen of the shop right now.
+    // What the server should draw for a screen of the shop right now.
     async fn expected(&self, kind: ScreenKind) -> Vec<u8> {
         let shop = self.shop().await;
         let settings = shops::settings(&self.state.db, shop.id).await.unwrap();
@@ -165,8 +154,8 @@ impl Server {
     }
 }
 
-/// The device token in what `device register` printed: the line that is
-/// 64 hex characters and nothing else.
+// The device token in what `device register` printed: the line that is
+// 64 hex characters and nothing else.
 fn token_in(out: &str) -> String {
     out.lines()
         .map(str::trim)
@@ -596,9 +585,7 @@ async fn the_owner_changes_settings_and_the_next_screen_shows_them() {
     assert_eq!(page.status(), 200);
     let html = page.text().await.unwrap();
     assert!(
-        html.contains("Tidebreak Outfitters")
-            && html.contains("Handling time")
-            && html.contains("order-status"),
+        html.contains("Tidebreak Outfitters") && html.contains("Handling time") && html.contains("order-status"),
         "{html}"
     );
     assert!(html.contains("/preview/late_orders.png"));
@@ -607,9 +594,7 @@ async fn the_owner_changes_settings_and_the_next_screen_shows_them() {
         "Shopify is not connected"
     );
     assert!(
-        !html.to_lowercase().contains("ad return")
-            && !html.contains("Meta")
-            && !html.contains("Google"),
+        !html.to_lowercase().contains("ad return") && !html.contains("Meta") && !html.contains("Google"),
         "there is no ad spend to show or connect: {html}"
     );
 
@@ -996,9 +981,7 @@ async fn the_admin_commands_cover_a_units_whole_life() {
         .await
         .unwrap();
     assert!(
-        out.starts_with("Registered AA:BB:CC:DD:EE:01 for Tidebreak Outfitters")
-            && out.contains("tools/provision.py")
-            && !out.contains("registered before"),
+        out.starts_with("Registered AA:BB:CC:DD:EE:01 for Tidebreak Outfitters") && out.contains("tools/provision.py") && !out.contains("registered before"),
         "{out}"
     );
     let first = token_in(&out);
@@ -1069,8 +1052,7 @@ async fn the_admin_commands_cover_a_units_whole_life() {
     assert!(out.contains("takes over"), "{out}");
     let out = run(&["device", "list"]).await.unwrap();
     assert!(
-        out.contains("AA:BB:CC:DD:EE:01  revoked")
-            && out.contains(&format!("AA:BB:CC:DD:EE:02  registered  {SHOP}")),
+        out.contains("AA:BB:CC:DD:EE:01  revoked") && out.contains(&format!("AA:BB:CC:DD:EE:02  registered  {SHOP}")),
         "{out}"
     );
     let out = run(&["device", "rollout", "AA:BB:CC:DD:EE:02", "on"])

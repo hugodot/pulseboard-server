@@ -15,16 +15,15 @@ pub struct Seller {
 }
 
 impl Seller {
-    /// Change against last week in percent. `None` if it sold nothing then.
+    // Change against last week in percent. `None` if it sold nothing then.
     pub fn change_percent(&self) -> Option<f64> {
-        (self.last_week_units > 0)
-            .then(|| (self.units as f64 / self.last_week_units as f64 - 1.0) * 100.0)
+        (self.last_week_units > 0).then(|| (self.units as f64 / self.last_week_units as f64 - 1.0) * 100.0)
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct BestSellers {
-    /// Up to five products, most units first.
+    // Up to five products, most units first.
     pub top: Vec<Seller>,
 }
 
@@ -42,7 +41,7 @@ impl BestSellers {
         (last > 0).then(|| (self.units() as f64 / last as f64 - 1.0) * 100.0)
     }
 
-    /// The product in the list that rose the most, if any rose.
+    // The product in the list that rose the most, if any rose.
     pub fn biggest_rise(&self) -> Option<&Seller> {
         self.top
             .iter()
@@ -50,7 +49,7 @@ impl BestSellers {
             .max_by(|a, b| a.change_percent().partial_cmp(&b.change_percent()).unwrap())
     }
 
-    /// The product in the list that fell the most, if any fell.
+    // The product in the list that fell the most, if any fell.
     pub fn biggest_drop(&self) -> Option<&Seller> {
         self.top
             .iter()

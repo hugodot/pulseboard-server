@@ -1,6 +1,6 @@
 //! How numbers are written on a screen. One place, so every screen agrees.
 
-/// `1842` -> `1,842`.
+// `1842` -> `1,842`.
 pub fn thousands(n: i64) -> String {
     let digits = n.abs().to_string();
     let bytes = digits.as_bytes();
@@ -17,8 +17,8 @@ pub fn thousands(n: i64) -> String {
     out
 }
 
-/// Symbol for an ISO 4217 code. Unknown codes are written as the code and a
-/// space, which is clumsy but never wrong.
+// Symbol for an ISO 4217 code. Unknown codes are written as the code and a
+// space, which is clumsy but never wrong.
 pub fn currency_symbol(code: &str) -> String {
     match code {
         "USD" | "CAD" | "AUD" | "NZD" | "SGD" | "HKD" => "$".into(),
@@ -28,13 +28,13 @@ pub fn currency_symbol(code: &str) -> String {
     }
 }
 
-/// Whole units, rounded: `388000` cents -> `$3,880`.
+// Whole units, rounded: `388000` cents -> `$3,880`.
 pub fn money(cents: i64, currency: &str) -> String {
     let whole = (cents as f64 / 100.0).round() as i64;
     format!("{}{}", currency_symbol(currency), thousands(whole))
 }
 
-/// With cents: `7918` -> `$79.18`.
+// With cents: `7918` -> `$79.18`.
 pub fn money_exact(cents: i64, currency: &str) -> String {
     format!(
         "{}{}.{:02}",
@@ -44,7 +44,7 @@ pub fn money_exact(cents: i64, currency: &str) -> String {
     )
 }
 
-/// `3840` seconds -> `1h 04m`; under an hour -> `42m`.
+// `3840` seconds -> `1h 04m`; under an hour -> `42m`.
 pub fn duration(seconds: i64) -> String {
     let minutes = (seconds as f64 / 60.0).round() as i64;
     if minutes >= 60 {
@@ -54,7 +54,7 @@ pub fn duration(seconds: i64) -> String {
     }
 }
 
-/// A percentage with one decimal, dropping a trailing `.0`: `11.5%`, `9%`.
+// A percentage with one decimal, dropping a trailing `.0`: `11.5%`, `9%`.
 pub fn percent1(value: f64) -> String {
     let rounded = (value * 10.0).round() / 10.0;
     if (rounded - rounded.round()).abs() < 1e-9 {
@@ -64,17 +64,17 @@ pub fn percent1(value: f64) -> String {
     }
 }
 
-/// A whole percentage: `38%`.
+// A whole percentage: `38%`.
 pub fn percent0(value: f64) -> String {
     format!("{}%", value.round() as i64)
 }
 
-/// Three-letter weekday, `Wed`. `weekday` counts from Monday = 0.
+// Three-letter weekday, `Wed`. `weekday` counts from Monday = 0.
 pub fn weekday_short(weekday: u8) -> &'static str {
     ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][weekday as usize % 7]
 }
 
-/// Full weekday, `Wednesday`.
+// Full weekday, `Wednesday`.
 pub fn weekday_long(weekday: u8) -> &'static str {
     [
         "Monday",
@@ -87,7 +87,7 @@ pub fn weekday_long(weekday: u8) -> &'static str {
     ][weekday as usize % 7]
 }
 
-/// One-letter weekday for chart axes, `W`.
+// One-letter weekday for chart axes, `W`.
 pub fn weekday_letter(weekday: u8) -> &'static str {
     ["M", "T", "W", "T", "F", "S", "S"][weekday as usize % 7]
 }

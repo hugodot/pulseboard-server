@@ -20,22 +20,22 @@ use crate::error::{AppError, AppResult, Result};
 use crate::registration;
 use crate::state::AppState;
 
-/// A device that has not checked in for this long is flagged.
+// A device that has not checked in for this long is flagged.
 pub const SILENT_AFTER_HOURS: i64 = 2;
-/// A battery below this is flagged.
+// A battery below this is flagged.
 pub const LOW_BATTERY_PERCENT: i64 = 20;
 
-/// One device as the status page and `status` command show it.
+// One device as the status page and `status` command show it.
 pub struct DeviceStatus {
     pub device: Device,
     pub shop: Option<Shop>,
-    /// Hours since the last check-in. `None` if it has never checked in.
+    // Hours since the last check-in. `None` if it has never checked in.
     pub silent_hours: Option<i64>,
     pub is_silent: bool,
     pub low_battery: bool,
-    /// When the shop's warehouse data was built.
+    // When the shop's warehouse data was built.
     pub data_built: Option<DateTime<Utc>>,
-    /// Sources that are failing for the shop: `shopify: timed out`.
+    // Sources that are failing for the shop: `shopify: timed out`.
     pub errors: Vec<String>,
 }
 
@@ -75,9 +75,7 @@ pub async fn statuses(state: &AppState) -> Result<Vec<DeviceStatus>> {
                 .map(|all| {
                     all.iter()
                         .filter(|s| s.failing_since().is_some())
-                        .map(|s| {
-                            format!("{}: {}", s.source, s.last_error.clone().unwrap_or_default())
-                        })
+                        .map(|s| format!("{}: {}", s.source, s.last_error.clone().unwrap_or_default()))
                         .collect()
                 })
                 .unwrap_or_default(),
@@ -89,7 +87,7 @@ pub async fn statuses(state: &AppState) -> Result<Vec<DeviceStatus>> {
     Ok(out)
 }
 
-/// `3 h ago`, `12 min ago`, `2 days ago`.
+// `3 h ago`, `12 min ago`, `2 days ago`.
 pub fn ago(now: DateTime<Utc>, at: DateTime<Utc>) -> String {
     let minutes = (now - at).num_minutes().max(0);
     match minutes {
@@ -100,11 +98,7 @@ pub fn ago(now: DateTime<Utc>, at: DateTime<Utc>) -> String {
     }
 }
 
-fn authorised(
-    state: &AppState,
-    query: &HashMap<String, String>,
-    headers: &HeaderMap,
-) -> AppResult<()> {
+fn authorised(state: &AppState, query: &HashMap<String, String>, headers: &HeaderMap) -> AppResult<()> {
     // No admin token set: there is no admin page.
     let expected = state
         .config
@@ -219,21 +213,17 @@ pub async fn page_html(state: &AppState) -> Result<Html<String>> {
     Ok(html::page("Pulseboard devices", true, &body))
 }
 
-pub async fn page(
-    State(state): State<AppState>,
-    Query(query): Query<HashMap<String, String>>,
-    headers: HeaderMap,
-) -> AppResult<Html<String>> {
+pub async fn page(State(state): State<AppState>, Query(query): Query<HashMap<String, String>>, headers: HeaderMap) -> AppResult<Html<String>> {
     authorised(&state, &query, &headers)?;
     Ok(page_html(&state).await?)
 }
 
-/// What the bench tool sends to register the device plugged in to it.
+// What the bench tool sends to register the device plugged in to it.
 #[derive(Deserialize)]
 pub struct RegisterDevice {
-    /// The device's ID: its Wi-Fi MAC.
+    // The device's ID: its Wi-Fi MAC.
     pub device_id: String,
-    /// The shop's domain. The shop must exist already.
+    // The shop's domain. The shop must exist already.
     pub shop: String,
 }
 
@@ -242,20 +232,16 @@ pub struct RegisteredDevice {
     pub device_id: String,
     pub shop: String,
     pub shop_name: String,
-    /// In this reply and nowhere else: the server keeps only its hash.
+    // In this reply and nowhere else: the server keeps only its hash.
     pub device_token: String,
-    /// The device was registered before; its old token no longer works.
+    // The device was registered before; its old token no longer works.
     pub replaced: bool,
 }
 
-/// `POST /admin/devices` (PROTOCOL.md section 1): register a device with a
-/// shop and hand back its token, once. `tools/provision.py` calls this and
-/// writes the token straight onto the device.
-pub async fn register_device(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Json(request): Json<RegisterDevice>,
-) -> AppResult<(StatusCode, Json<RegisteredDevice>)> {
+// `POST /admin/devices` (PROTOCOL.md section 1): register a device with a
+// shop and hand back its token, once. `tools/provision.py` calls this and
+// writes the token straight onto the device.
+pub async fn register_device(State(state): State<AppState>, headers: HeaderMap, Json(request): Json<RegisterDevice>) -> AppResult<(StatusCode, Json<RegisteredDevice>)> {
     // The admin token goes in the Authorization header here, never in the
     // address, where it would end up in logs.
     authorised(&state, &HashMap::new(), &headers)?;

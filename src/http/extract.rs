@@ -11,18 +11,18 @@ use axum::http::request::Parts;
 use crate::db::devices::Telemetry;
 use crate::error::AppError;
 
-/// Why the device woke up.
+// Why the device woke up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WakeReason {
-    /// The normal wake-up. Also assumed when the header is missing.
+    // The normal wake-up. Also assumed when the header is missing.
     Timer,
-    /// Power-on or reset.
+    // Power-on or reset.
     Boot,
-    /// OK pressed: refresh now.
+    // OK pressed: refresh now.
     ButtonRefresh,
-    /// DOWN pressed: show the next screen.
+    // DOWN pressed: show the next screen.
     ButtonNext,
-    /// A reason this server does not know. Treated like a timer.
+    // A reason this server does not know. Treated like a timer.
     Other,
 }
 

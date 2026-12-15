@@ -19,7 +19,7 @@ impl std::fmt::Debug for MasterKey {
 }
 
 impl MasterKey {
-    /// Parse 64 hex characters, as `openssl rand -hex 32` prints them.
+    // Parse 64 hex characters, as `openssl rand -hex 32` prints them.
     pub fn from_hex(hex: &str) -> Result<Self> {
         let hex = hex.trim();
         if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -34,7 +34,7 @@ impl MasterKey {
         Ok(Self(key))
     }
 
-    /// Returns `(nonce, ciphertext)`. A fresh random nonce every time.
+    // Returns `(nonce, ciphertext)`. A fresh random nonce every time.
     pub fn encrypt(&self, plaintext: &[u8]) -> Result<(Vec<u8>, Vec<u8>)> {
         let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&self.0));
         let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
@@ -51,13 +51,11 @@ impl MasterKey {
         let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(&self.0));
         cipher
             .decrypt(Nonce::from_slice(nonce), ciphertext)
-            .map_err(|_| {
-                Error::Crypto("could not decrypt: wrong master key or damaged data".into())
-            })
+            .map_err(|_| Error::Crypto("could not decrypt: wrong master key or damaged data".into()))
     }
 }
 
-/// HMAC-SHA256, for checking that an OAuth callback really came from Shopify.
+// HMAC-SHA256, for checking that an OAuth callback really came from Shopify.
 pub fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
     use sha2::{Digest, Sha256};
     let mut block = [0u8; 64];
@@ -77,8 +75,8 @@ pub fn hmac_sha256(key: &[u8], message: &[u8]) -> [u8; 32] {
         .into()
 }
 
-/// Compare two strings without stopping at the first difference, so the
-/// time taken says nothing about where they differ.
+// Compare two strings without stopping at the first difference, so the
+// time taken says nothing about where they differ.
 pub fn constant_time_eq(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0

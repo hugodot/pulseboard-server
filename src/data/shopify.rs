@@ -19,8 +19,8 @@ use crate::metrics::{Conversion, TimeFrame};
 pub const API_VERSION: &str = "2026-10";
 const SCOPE: &str = "read_reports";
 
-/// What is stored (encrypted) for a connected shop. Shopify's offline tokens
-/// expire and are renewed with the refresh token.
+// What is stored (encrypted) for a connected shop. Shopify's offline tokens
+// expire and are renewed with the refresh token.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Tokens {
     pub access_token: String,
@@ -39,19 +39,15 @@ struct TokenReply {
 pub struct Shopify {
     http: reqwest::Client,
     app: Option<OAuthApp>,
-    /// Tests send every shop's calls to one mock instead of
-    /// `https://<shop domain>`.
+    // Tests send every shop's calls to one mock instead of
+    // `https://<shop domain>`.
     base_override: Option<String>,
 }
 
-/// `^[a-zA-Z0-9][a-zA-Z0-9-]*\.myshopify\.com$`, as Shopify asks callers to check.
+// `^[a-zA-Z0-9][a-zA-Z0-9-]*\.myshopify\.com$`, as Shopify asks callers to check.
 pub fn is_shop_domain(domain: &str) -> bool {
     match domain.strip_suffix(".myshopify.com") {
-        Some(name) => {
-            !name.is_empty()
-                && name.as_bytes()[0].is_ascii_alphanumeric()
-                && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-        }
+        Some(name) => !name.is_empty() && name.as_bytes()[0].is_ascii_alphanumeric() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'),
         None => false,
     }
 }
@@ -74,11 +70,9 @@ impl Shopify {
     }
 
     fn app(&self) -> Result<&OAuthApp> {
-        self.app.as_ref().ok_or_else(|| {
-            Error::Invalid(
-                "Shopify is not set up: SHOPIFY_API_KEY and SHOPIFY_API_SECRET are missing".into(),
-            )
-        })
+        self.app
+            .as_ref()
+            .ok_or_else(|| Error::Invalid("Shopify is not set up: SHOPIFY_API_KEY and SHOPIFY_API_SECRET are missing".into()))
     }
 
     fn base(&self, shop_domain: &str) -> Result<String> {
@@ -93,20 +87,14 @@ impl Shopify {
             .unwrap_or_else(|| format!("https://{shop_domain}")))
     }
 
-    /// Where to send the owner to approve read access to their reports.
-    pub fn authorize_url(
-        &self,
-        shop_domain: &str,
-        redirect_uri: &str,
-        state: &str,
-    ) -> Result<String> {
+    // Where to send the owner to approve read access to their reports.
+    pub fn authorize_url(&self, shop_domain: &str, redirect_uri: &str, state: &str) -> Result<String> {
         if !is_shop_domain(shop_domain) {
             return Err(Error::Invalid(format!(
                 "{shop_domain} is not a myshopify.com domain"
             )));
         }
-        let mut url = reqwest::Url::parse(&format!("https://{shop_domain}/admin/oauth/authorize"))
-            .expect("valid URL");
+        let mut url = reqwest::Url::parse(&format!("https://{shop_domain}/admin/oauth/authorize")).expect("valid URL");
         url.query_pairs_mut()
             .append_pair("client_id", &self.app()?.client_id)
             .append_pair("scope", SCOPE)
@@ -115,8 +103,8 @@ impl Shopify {
         Ok(url.into())
     }
 
-    /// Check the callback's `hmac`: every other parameter, sorted by name,
-    /// joined as `name=value&...`, signed with the app's secret.
+    // Check the callback's `hmac`: every other parameter, sorted by name,
+    // joined as `name=value&...`, signed with the app's secret.
     pub fn callback_is_genuine(&self, params: &[(String, String)]) -> bool {
         let Ok(app) = self.app() else { return false };
         let Some(given) = params
@@ -140,13 +128,8 @@ impl Shopify {
         constant_time_eq(&expected, &given.to_ascii_lowercase())
     }
 
-    /// Swap the code from the callback for tokens.
-    pub async fn exchange_code(
-        &self,
-        shop_domain: &str,
-        code: &str,
-        now: DateTime<Utc>,
-    ) -> Result<Tokens> {
+    // Swap the code from the callback for tokens.
+    pub async fn exchange_code(&self, shop_domain: &str, code: &str, now: DateTime<Utc>) -> Result<Tokens> {
         let app = self.app()?;
         self.token_request(
             shop_domain,
@@ -162,16 +145,9 @@ impl Shopify {
         .await
     }
 
-    /// Renew tokens that are about to expire. `None` if they are still good.
-    pub async fn renew_if_needed(
-        &self,
-        shop_domain: &str,
-        tokens: &Tokens,
-        now: DateTime<Utc>,
-    ) -> Result<Option<Tokens>> {
-        let (Some(expires_at), Some(refresh_token)) =
-            (tokens.expires_at, tokens.refresh_token.as_deref())
-        else {
+    // Renew tokens that are about to expire. `None` if they are still good.
+    pub async fn renew_if_needed(&self, shop_domain: &str, tokens: &Tokens, now: DateTime<Utc>) -> Result<Option<Tokens>> {
+        let (Some(expires_at), Some(refresh_token)) = (tokens.expires_at, tokens.refresh_token.as_deref()) else {
             return Ok(None);
         };
         if expires_at - now > Duration::minutes(5) {
@@ -193,12 +169,7 @@ impl Shopify {
         Ok(Some(renewed))
     }
 
-    async fn token_request(
-        &self,
-        shop_domain: &str,
-        form: &[(&str, &str)],
-        now: DateTime<Utc>,
-    ) -> Result<Tokens> {
+    async fn token_request(&self, shop_domain: &str, form: &[(&str, &str)], now: DateTime<Utc>) -> Result<Tokens> {
         let url = format!("{}/admin/oauth/access_token", self.base(shop_domain)?);
         let response = self.http.post(&url).form(form).send().await?;
         let status = response.status();
@@ -208,8 +179,7 @@ impl Shopify {
                 "Shopify answered {status} to the token request"
             )));
         }
-        let reply: TokenReply = serde_json::from_str(&body)
-            .map_err(|e| Error::Upstream(format!("Shopify sent something unexpected: {e}")))?;
+        let reply: TokenReply = serde_json::from_str(&body).map_err(|e| Error::Upstream(format!("Shopify sent something unexpected: {e}")))?;
         Ok(Tokens {
             access_token: reply.access_token,
             refresh_token: reply.refresh_token,
@@ -217,13 +187,8 @@ impl Shopify {
         })
     }
 
-    /// Run one ShopifyQL query. Each row maps column name to its text value.
-    pub async fn shopifyql(
-        &self,
-        shop_domain: &str,
-        access_token: &str,
-        query: &str,
-    ) -> Result<Vec<HashMap<String, String>>> {
+    // Run one ShopifyQL query. Each row maps column name to its text value.
+    pub async fn shopifyql(&self, shop_domain: &str, access_token: &str, query: &str) -> Result<Vec<HashMap<String, String>>> {
         let url = format!(
             "{}/admin/api/{API_VERSION}/graphql.json",
             self.base(shop_domain)?
@@ -244,8 +209,7 @@ impl Shopify {
         if !status.is_success() {
             return Err(Error::Upstream(format!("Shopify answered {status}")));
         }
-        let reply: serde_json::Value = serde_json::from_str(&text)
-            .map_err(|e| Error::Upstream(format!("Shopify sent something unexpected: {e}")))?;
+        let reply: serde_json::Value = serde_json::from_str(&text).map_err(|e| Error::Upstream(format!("Shopify sent something unexpected: {e}")))?;
         if let Some(message) = reply["errors"][0]["message"].as_str() {
             return Err(Error::Upstream(format!(
                 "Shopify refused the query: {message}"
@@ -278,15 +242,10 @@ impl Shopify {
             .collect())
     }
 
-    /// Screen 12's numbers: today so far by where visits came from, and the
-    /// same weekday last week to the same time. Times are written as the
-    /// shop's local clock, which is how Shopify's reports read them.
-    pub async fn conversion(
-        &self,
-        shop: &Shop,
-        access_token: &str,
-        f: &TimeFrame,
-    ) -> Result<Conversion> {
+    // Screen 12's numbers: today so far by where visits came from, and the
+    // same weekday last week to the same time. Times are written as the
+    // shop's local clock, which is how Shopify's reports read them.
+    pub async fn conversion(&self, shop: &Shop, access_token: &str, f: &TimeFrame) -> Result<Conversion> {
         let local = |t: DateTime<Utc>| {
             t.with_timezone(&shop.timezone)
                 .format("%Y-%m-%dT%H:%M:%S")
@@ -375,9 +334,7 @@ mod tests {
                 "xyz",
             )
             .unwrap();
-        assert!(url.starts_with(
-            "https://a.myshopify.com/admin/oauth/authorize?client_id=key&scope=read_reports&"
-        ));
+        assert!(url.starts_with("https://a.myshopify.com/admin/oauth/authorize?client_id=key&scope=read_reports&"));
         assert!(url.ends_with("&state=xyz"));
         assert!(
             client()

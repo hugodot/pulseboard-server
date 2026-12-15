@@ -7,14 +7,14 @@
 
 use sha2::{Digest, Sha256};
 
-/// Quoted ETag for a screen, e.g. `"d054b2e7"` (first 8 hex of SHA-256).
+// Quoted ETag for a screen, e.g. `"d054b2e7"` (first 8 hex of SHA-256).
 pub fn of(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     format!("\"{}\"", crate::crypto::to_hex(&digest[..4]))
 }
 
-/// Does the client's `If-None-Match` header match this ETag? Tolerates a weak
-/// (`W/`) prefix and surrounding quotes.
+// Does the client's `If-None-Match` header match this ETag? Tolerates a weak
+// (`W/`) prefix and surrounding quotes.
 pub fn matches(if_none_match: Option<&str>, etag: &str) -> bool {
     match if_none_match {
         Some(h) => normalize(h) == normalize(etag),

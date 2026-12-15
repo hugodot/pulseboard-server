@@ -47,7 +47,7 @@ Settings and checks
 Configuration is read from the environment. See README.md.
 ";
 
-/// The value after `--name`, removed from `args` along with the flag.
+// The value after `--name`, removed from `args` along with the flag.
 fn take_flag(args: &mut Vec<String>, flag: &str) -> Result<Option<String>> {
     let Some(i) = args.iter().position(|a| a == flag) else {
         return Ok(None);
@@ -86,7 +86,7 @@ fn need<'a>(args: &'a [String], i: usize, what: &str) -> Result<&'a str> {
     })
 }
 
-/// Run one admin command and return what it prints.
+// Run one admin command and return what it prints.
 pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
     let mut args = args.to_vec();
     let mut out = String::new();
@@ -104,11 +104,8 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
             let timezone = take_flag(&mut args, "--timezone")?;
             let currency = take_flag(&mut args, "--currency")?;
             let domain = need(&args, 2, "the shop's domain")?;
-            let name = name.ok_or_else(|| {
-                invalid("--name is needed: the store's name as shown on the device")
-            })?;
-            let timezone =
-                timezone.ok_or_else(|| invalid("--timezone is needed, like America/New_York"))?;
+            let name = name.ok_or_else(|| invalid("--name is needed: the store's name as shown on the device"))?;
+            let timezone = timezone.ok_or_else(|| invalid("--timezone is needed, like America/New_York"))?;
             let currency = currency.ok_or_else(|| invalid("--currency is needed, like USD"))?;
             let shop = shops::add(&state.db, domain, &name, &timezone, &currency).await?;
             say!(
@@ -170,9 +167,11 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
         }
         ("shop", "example-connections") => {
             let shop = shops::require(&state.db, need(&args, 2, "the shop's domain")?).await?;
-            let key = state.config.master_key.as_ref().ok_or_else(|| {
-                invalid("set PULSEBOARD_MASTER_KEY first: connections are stored encrypted")
-            })?;
+            let key = state
+                .config
+                .master_key
+                .as_ref()
+                .ok_or_else(|| invalid("set PULSEBOARD_MASTER_KEY first: connections are stored encrypted"))?;
             let turn_off = args.get(3).map(String::as_str) == Some("off");
             for kind in ["shopify"] {
                 if turn_off {
@@ -231,9 +230,7 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
         ("device", "list") => {
             let rows = admin::statuses(state).await?;
             if rows.is_empty() {
-                say!(
-                    "No devices yet. Register one with: device register <device ID> <shop domain>"
-                );
+                say!("No devices yet. Register one with: device register <device ID> <shop domain>");
             }
             for r in rows {
                 let d = &r.device;
@@ -361,10 +358,7 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
         ("render-previews", _) => {
             let folder = take_flag(&mut args, "--out")?.unwrap_or_else(|| "previews".into());
             let screens = match take_flag(&mut args, "--shop")? {
-                Some(domain) => {
-                    previews::shop_screens(state, &shops::require(&state.db, &domain).await?)
-                        .await?
-                }
+                Some(domain) => previews::shop_screens(state, &shops::require(&state.db, &domain).await?).await?,
                 None => previews::example_screens(state).await?,
             };
             let files = previews::write(Path::new(&folder), screens)?;
@@ -387,9 +381,7 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
                 .execute(&state.db)
                 .await?;
             let size = std::fs::metadata(path)?.len();
-            say!(
-                "Wrote {path} ({size} bytes). It holds encrypted credentials: keep it as safe as the master key."
-            );
+            say!("Wrote {path} ({size} bytes). It holds encrypted credentials: keep it as safe as the master key.");
         }
 
         (other, _) => {

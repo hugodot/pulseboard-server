@@ -39,7 +39,7 @@ pub use where_is_it::WhereIsIt;
 
 use serde::{Deserialize, Serialize};
 
-/// The eleven data screens, in the order they are numbered.
+// The eleven data screens, in the order they are numbered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ScreenKind {
@@ -71,8 +71,8 @@ impl ScreenKind {
         ScreenKind::Conversion,
     ];
 
-    /// What a new shop sees, in order. The three an owner can't get from
-    /// their phone come first.
+    // What a new shop sees, in order. The three an owner can't get from
+    // their phone come first.
     pub const PILOT_ORDER: [ScreenKind; 11] = [
         ScreenKind::LateOrders,
         ScreenKind::WhereIsIt,
@@ -87,7 +87,7 @@ impl ScreenKind {
         ScreenKind::Conversion,
     ];
 
-    /// The name used in settings, snapshots and file names: `late_orders`.
+    // The name used in settings, snapshots and file names: `late_orders`.
     pub fn key(self) -> &'static str {
         match self {
             ScreenKind::SalesToday => "sales_today",
@@ -108,7 +108,7 @@ impl ScreenKind {
         Self::ALL.into_iter().find(|k| k.key() == key)
     }
 
-    /// The name an owner reads: `Late orders`.
+    // The name an owner reads: `Late orders`.
     pub fn title(self) -> &'static str {
         match self {
             ScreenKind::SalesToday => "Sales today",
@@ -125,7 +125,7 @@ impl ScreenKind {
         }
     }
 
-    /// One line for the settings page.
+    // One line for the settings page.
     pub fn summary(self) -> &'static str {
         match self {
             ScreenKind::SalesToday => "Sales so far today against the same weekday last week.",
@@ -142,12 +142,12 @@ impl ScreenKind {
         }
     }
 
-    /// Its number, 1 to 11.
+    // Its number, 1 to 11.
     pub fn number(self) -> usize {
         Self::ALL.iter().position(|k| *k == self).expect("in ALL") + 1
     }
 
-    /// What must be connected before the screen has anything to show.
+    // What must be connected before the screen has anything to show.
     pub fn needs(self) -> Needs {
         match self {
             ScreenKind::Conversion => Needs::Shopify,
@@ -156,16 +156,16 @@ impl ScreenKind {
     }
 }
 
-/// Where a screen's numbers come from.
+// Where a screen's numbers come from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Needs {
-    /// The warehouse alone. Every shop has it.
+    // The warehouse alone. Every shop has it.
     Warehouse,
-    /// A direct Shopify connection, for ShopifyQL.
+    // A direct Shopify connection, for ShopifyQL.
     Shopify,
 }
 
-/// One screen's numbers, whichever screen it is. This is what a snapshot holds.
+// One screen's numbers, whichever screen it is. This is what a snapshot holds.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "screen", content = "data", rename_all = "snake_case")]
 pub enum ScreenData {
@@ -199,7 +199,7 @@ impl ScreenData {
         }
     }
 
-    /// The example store's numbers for a screen.
+    // The example store's numbers for a screen.
     pub fn example(kind: ScreenKind) -> Self {
         match kind {
             ScreenKind::SalesToday => ScreenData::SalesToday(SalesToday::example()),
@@ -216,8 +216,8 @@ impl ScreenData {
         }
     }
 
-    /// Has this screen's number crossed the shop's threshold? Then it gets
-    /// the black header: quiet when fine, loud when not.
+    // Has this screen's number crossed the shop's threshold? Then it gets
+    // the black header: quiet when fine, loud when not.
     pub fn is_loud(&self, t: &Thresholds) -> bool {
         match self {
             ScreenData::LateOrders(m) => t.late_orders.is_some_and(|max| m.late > max),
@@ -239,19 +239,19 @@ impl ScreenData {
     }
 }
 
-/// When a screen turns loud. `None` switches a threshold off.
+// When a screen turns loud. `None` switches a threshold off.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Thresholds {
-    /// More late orders than this.
+    // More late orders than this.
     pub late_orders: Option<u32>,
-    /// A median first reply slower than this many minutes.
+    // A median first reply slower than this many minutes.
     pub first_reply_minutes: Option<u32>,
-    /// More "where is my order?" tickets today than this.
+    // More "where is my order?" tickets today than this.
     pub wismo_today: Option<u32>,
-    /// A refund rate above this, in percent.
+    // A refund rate above this, in percent.
     pub refund_rate_percent: Option<f64>,
-    /// A support rating below this, out of 5.
+    // A support rating below this, out of 5.
     pub rating_below: Option<f64>,
 }
 
@@ -268,7 +268,7 @@ impl Default for Thresholds {
 }
 
 impl Thresholds {
-    /// Nothing is ever loud. Used to compare with the designs.
+    // Nothing is ever loud. Used to compare with the designs.
     pub fn none() -> Self {
         Self {
             late_orders: None,

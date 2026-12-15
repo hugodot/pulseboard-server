@@ -6,7 +6,7 @@ use crate::render::canvas::{BLACK, Canvas, Rect};
 use crate::render::font::Font;
 use crate::render::frame::{self, Frame, Header, LABEL, LEFT, NOTE, Trend};
 
-/// Chart geometry: hour 0 is at x = 24 and each hour is 9.5 pixels wide.
+// Chart geometry: hour 0 is at x = 24 and each hour is 9.5 pixels wide.
 const X0: f64 = 24.0;
 const HOUR_W: f64 = 9.5;
 const BASELINE: i32 = 229;

@@ -19,14 +19,13 @@ use crate::settings::Settings;
 use crate::show;
 use crate::state::AppState;
 
-/// All eleven screens for the example store, straight from the example
-/// warehouse and the example sessions. Uses no database.
+// All eleven screens for the example store, straight from the example
+// warehouse and the example sessions. Uses no database.
 pub async fn example_screens(state: &AppState) -> Result<Vec<(String, Canvas)>> {
     let shop = example_shop();
     let settings = Settings::default();
     let built = state.warehouse.last_build_time(&shop).await?;
-    let computed =
-        compute::warehouse_screens(state.warehouse.as_ref(), &shop, &settings, built).await?;
+    let computed = compute::warehouse_screens(state.warehouse.as_ref(), &shop, &settings, built).await?;
     let f = &computed.frame;
 
     let mut all = computed.screens.clone();
@@ -58,7 +57,7 @@ pub async fn example_screens(state: &AppState) -> Result<Vec<(String, Canvas)>> 
     Ok(out)
 }
 
-/// A real shop's screens, as its device would get them right now.
+// A real shop's screens, as its device would get them right now.
 pub async fn shop_screens(state: &AppState, shop: &Shop) -> Result<Vec<(String, Canvas)>> {
     refresher::refresh_shop(state, shop, true).await;
     let settings = shops::settings(&state.db, shop.id).await?;
@@ -80,7 +79,7 @@ fn file_name(kind: ScreenKind) -> String {
     format!("{:02}_{}", kind.number(), kind.key())
 }
 
-/// Every screen on one sheet: three across, a thin gap between.
+// Every screen on one sheet: three across, a thin gap between.
 pub fn contact_sheet(screens: &[[u8; SCREEN_BYTES]]) -> (Vec<u8>, u32, u32) {
     const COLUMNS: usize = 3;
     const GAP: usize = 8;
@@ -116,7 +115,7 @@ pub fn contact_sheet(screens: &[[u8; SCREEN_BYTES]]) -> (Vec<u8>, u32, u32) {
     (bits, width as u32, height as u32)
 }
 
-/// Write the PNGs and the contact sheet into `dir`. Returns the files.
+// Write the PNGs and the contact sheet into `dir`. Returns the files.
 pub fn write(dir: &Path, screens: Vec<(String, Canvas)>) -> Result<Vec<PathBuf>> {
     std::fs::create_dir_all(dir)?;
     let mut files = Vec::new();

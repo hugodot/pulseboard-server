@@ -6,24 +6,24 @@
 //! `Image.convert("1").tobytes()` produces in Pillow — the firmware and the
 //! Python dev tooling both assume it.
 
-/// Panel width in pixels.
+// Panel width in pixels.
 pub const WIDTH: usize = 400;
-/// Panel height in pixels.
+// Panel height in pixels.
 pub const HEIGHT: usize = 300;
-/// Bytes per row (`WIDTH / 8`, no padding — 400 is byte-aligned).
+// Bytes per row (`WIDTH / 8`, no padding — 400 is byte-aligned).
 pub const ROW_BYTES: usize = WIDTH / 8;
-/// Total screen size on the wire.
+// Total screen size on the wire.
 pub const SCREEN_BYTES: usize = ROW_BYTES * HEIGHT; // 15,000
 
-/// Grayscale values at or above this are treated as white (bit = 1).
+// Grayscale values at or above this are treated as white (bit = 1).
 pub const WHITE_THRESHOLD: u8 = 128;
 
-/// Pack a `WIDTH * HEIGHT` grayscale buffer (0 = black .. 255 = white) into
-/// `SCREEN_BYTES` of 1bpp data.
-///
-/// Panics if `gray` is not exactly `WIDTH * HEIGHT` long — callers build it
-/// from the fixed-size [`crate::render::canvas::Canvas`], so a wrong length is
-/// a bug, not bad input.
+// Pack a `WIDTH * HEIGHT` grayscale buffer (0 = black .. 255 = white) into
+// `SCREEN_BYTES` of 1bpp data.
+//
+// Panics if `gray` is not exactly `WIDTH * HEIGHT` long — callers build it
+// from the fixed-size [`crate::render::canvas::Canvas`], so a wrong length is
+// a bug, not bad input.
 pub fn pack(gray: &[u8]) -> [u8; SCREEN_BYTES] {
     assert_eq!(gray.len(), WIDTH * HEIGHT, "canvas is the wrong size");
 

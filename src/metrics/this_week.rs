@@ -9,11 +9,11 @@ use crate::metrics::orders::DailyOrders;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThisWeek {
-    /// Sales per day in cents, oldest first.
+    // Sales per day in cents, oldest first.
     pub days_cents: [i64; 7],
-    /// The seven days before those, oldest first.
+    // The seven days before those, oldest first.
     pub prev_days_cents: [i64; 7],
-    /// Weekday of the first day, Monday = 0.
+    // Weekday of the first day, Monday = 0.
     pub first_weekday: u8,
     pub orders: u32,
     pub prev_orders: u32,
@@ -38,7 +38,7 @@ impl ThisWeek {
         (self.orders > 0).then(|| (self.total_cents() as f64 / self.orders as f64).round() as i64)
     }
 
-    /// Index and sales of the best of the seven days.
+    // Index and sales of the best of the seven days.
     pub fn best_day(&self) -> (usize, i64) {
         let mut best = (0, self.days_cents[0]);
         for (i, &cents) in self.days_cents.iter().enumerate() {

@@ -6,10 +6,10 @@
 
 use crate::metrics::Conversion;
 
-/// The stored secret that marks an example connection. It is not a token.
+// The stored secret that marks an example connection. It is not a token.
 pub const SECRET: &str = "example";
 
-/// The credential detail stored for an example connection.
+// The credential detail stored for an example connection.
 pub fn detail() -> serde_json::Value {
     serde_json::json!({ "example": true })
 }
@@ -18,7 +18,7 @@ pub fn is_example(detail: &serde_json::Value) -> bool {
     detail["example"].as_bool().unwrap_or(false)
 }
 
-/// Example sessions for today so far.
+// Example sessions for today so far.
 pub fn conversion() -> Conversion {
     Conversion::example()
 }

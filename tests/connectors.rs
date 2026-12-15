@@ -18,7 +18,7 @@ use pulseboardserver::data::shopify::{Shopify, Tokens};
 use pulseboardserver::metrics::TimeFrame;
 use serde_json::{Value, json};
 
-/// What the mocks saw, for the assertions.
+// What the mocks saw, for the assertions.
 type Seen = Arc<Mutex<Vec<String>>>;
 
 async fn serve(router: Router) -> String {
@@ -42,41 +42,53 @@ async fn shopify_mock(seen: Seen) -> String {
         .route(
             "/admin/oauth/access_token",
             post(|Form(f): Form<HashMap<String, String>>| async move {
-                assert_eq!((f["client_id"].as_str(), f["client_secret"].as_str()), ("app-id", "app-secret"));
+                assert_eq!(
+                    (f["client_id"].as_str(), f["client_secret"].as_str()),
+                    ("app-id", "app-secret")
+                );
                 if f.get("code").map(String::as_str) == Some("the-code") {
                     assert_eq!(f["expiring"], "1");
-                    Json(json!({ "access_token": "shpat-1", "scope": "read_reports", "expires_in": 3600,
-                                 "refresh_token": "shprt-1", "refresh_token_expires_in": 7776000 }))
+                    Json(
+                        json!({ "access_token": "shpat-1", "scope": "read_reports", "expires_in": 3600,
+                                 "refresh_token": "shprt-1", "refresh_token_expires_in": 7776000 }),
+                    )
                 } else {
-                    assert_eq!((f["grant_type"].as_str(), f["refresh_token"].as_str()), ("refresh_token", "shprt-1"));
-                    Json(json!({ "access_token": "shpat-2", "scope": "read_reports", "expires_in": 3600,
-                                 "refresh_token": "shprt-2", "refresh_token_expires_in": 7776000 }))
+                    assert_eq!(
+                        (f["grant_type"].as_str(), f["refresh_token"].as_str()),
+                        ("refresh_token", "shprt-1")
+                    );
+                    Json(
+                        json!({ "access_token": "shpat-2", "scope": "read_reports", "expires_in": 3600,
+                                 "refresh_token": "shprt-2", "refresh_token_expires_in": 7776000 }),
+                    )
                 }
             }),
         )
         .route(
             "/admin/api/2026-10/graphql.json",
-            post(|State(seen): State<Seen>, headers: HeaderMap, Json(body): Json<Value>| async move {
-                assert_eq!(headers["x-shopify-access-token"], "shpat-1");
-                let q = body["variables"]["q"].as_str().unwrap().to_string();
-                seen.lock().unwrap().push(q.clone());
-                if q.contains("total_sale ") {
-                    return Json(json!({ "data": { "shopifyqlQuery": { "tableData": null,
+            post(
+                |State(seen): State<Seen>, headers: HeaderMap, Json(body): Json<Value>| async move {
+                    assert_eq!(headers["x-shopify-access-token"], "shpat-1");
+                    let q = body["variables"]["q"].as_str().unwrap().to_string();
+                    seen.lock().unwrap().push(q.clone());
+                    if q.contains("total_sale ") {
+                        return Json(json!({ "data": { "shopifyqlQuery": { "tableData": null,
                         "parseErrors": ["Column Not Found: Column 'total_sale' not found"] } } }));
-                }
-                let rows = if q.contains("GROUP BY referrer_source") {
-                    json!([
-                        { "referrer_source": "direct", "sessions": "610", "sessions_with_cart_additions": "60", "sessions_that_completed_checkout": "18" },
-                        { "referrer_source": "search", "sessions": "520", "sessions_with_cart_additions": "50", "sessions_that_completed_checkout": "14" },
-                        { "referrer_source": "social", "sessions": "430", "sessions_with_cart_additions": "32", "sessions_that_completed_checkout": "9" },
-                        { "referrer_source": "email", "sessions": "240", "sessions_with_cart_additions": "20", "sessions_that_completed_checkout": "6" },
-                        { "referrer_source": "unknown", "sessions": "160", "sessions_with_cart_additions": "10", "sessions_that_completed_checkout": "2" },
-                    ])
-                } else {
-                    json!([{ "sessions": "1900", "sessions_that_completed_checkout": "44" }])
-                };
-                Json(json!({ "data": { "shopifyqlQuery": { "tableData": { "columns": [{ "name": "sessions", "dataType": "INTEGER" }], "rows": rows }, "parseErrors": [] } } }))
-            }),
+                    }
+                    let rows = if q.contains("GROUP BY referrer_source") {
+                        json!([
+                            { "referrer_source": "direct", "sessions": "610", "sessions_with_cart_additions": "60", "sessions_that_completed_checkout": "18" },
+                            { "referrer_source": "search", "sessions": "520", "sessions_with_cart_additions": "50", "sessions_that_completed_checkout": "14" },
+                            { "referrer_source": "social", "sessions": "430", "sessions_with_cart_additions": "32", "sessions_that_completed_checkout": "9" },
+                            { "referrer_source": "email", "sessions": "240", "sessions_with_cart_additions": "20", "sessions_that_completed_checkout": "6" },
+                            { "referrer_source": "unknown", "sessions": "160", "sessions_with_cart_additions": "10", "sessions_that_completed_checkout": "2" },
+                        ])
+                    } else {
+                        json!([{ "sessions": "1900", "sessions_that_completed_checkout": "44" }])
+                    };
+                    Json(json!({ "data": { "shopifyqlQuery": { "tableData": { "columns": [{ "name": "sessions", "dataType": "INTEGER" }], "rows": rows }, "parseErrors": [] } } }))
+                },
+            ),
         )
         .with_state(seen);
     serve(router).await

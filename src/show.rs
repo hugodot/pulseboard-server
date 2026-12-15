@@ -14,14 +14,10 @@ use crate::render::screens;
 use crate::settings::Settings;
 use crate::state::AppState;
 
-/// The screens a shop can show right now, in its own order: the ones it
-/// chose that have numbers. Conversion only has numbers once Shopify is
-/// connected, so it drops out of the list until then.
-pub async fn available(
-    state: &AppState,
-    shop: &Shop,
-    settings: &Settings,
-) -> Result<Vec<ScreenKind>> {
+// The screens a shop can show right now, in its own order: the ones it
+// chose that have numbers. Conversion only has numbers once Shopify is
+// connected, so it drops out of the list until then.
+pub async fn available(state: &AppState, shop: &Shop, settings: &Settings) -> Result<Vec<ScreenKind>> {
     let with_numbers = store::snapshot_kinds(&state.db, shop.id).await?;
     Ok(settings
         .screens
@@ -31,7 +27,7 @@ pub async fn available(
         .collect())
 }
 
-/// The footer for a shop's screen whose numbers were built at `built`.
+// The footer for a shop's screen whose numbers were built at `built`.
 pub fn frame(state: &AppState, shop: &Shop, built: DateTime<Utc>) -> Frame {
     Frame {
         // Example data says so instead of naming the store.
@@ -43,21 +39,14 @@ pub fn frame(state: &AppState, shop: &Shop, built: DateTime<Utc>) -> Frame {
     }
 }
 
-/// Are these numbers too old to show?
+// Are these numbers too old to show?
 pub fn is_delayed(state: &AppState, snapshot: &Snapshot, now: DateTime<Utc>) -> bool {
-    !state.warehouse.is_example()
-        && now - snapshot.build_time > Duration::hours(DELAYED_AFTER_HOURS)
+    !state.warehouse.is_example() && now - snapshot.build_time > Duration::hours(DELAYED_AFTER_HOURS)
 }
 
-/// Draw one data screen for a shop from its snapshot. Returns the name to
-/// record for it: the screen's key, or `data_delayed`.
-pub fn draw(
-    state: &AppState,
-    shop: &Shop,
-    settings: &Settings,
-    snapshot: &Snapshot,
-    now: DateTime<Utc>,
-) -> (String, Canvas) {
+// Draw one data screen for a shop from its snapshot. Returns the name to
+// record for it: the screen's key, or `data_delayed`.
+pub fn draw(state: &AppState, shop: &Shop, settings: &Settings, snapshot: &Snapshot, now: DateTime<Utc>) -> (String, Canvas) {
     let frame = frame(state, shop, snapshot.build_time);
     if is_delayed(state, snapshot, now) {
         let last = snapshot

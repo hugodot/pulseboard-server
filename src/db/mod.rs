@@ -16,7 +16,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 
 use crate::error::Result;
 
-/// Each migration runs once, in order. Add new files; never edit old ones.
+// Each migration runs once, in order. Add new files; never edit old ones.
 const MIGRATIONS: &[(&str, &str)] = &[
     ("0001_init", include_str!("../../migrations/0001_init.sql")),
     (
@@ -29,8 +29,8 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ),
 ];
 
-/// Open (and create) the database at `path`. `:memory:` gives a private
-/// in-memory database, used by tests.
+// Open (and create) the database at `path`. `:memory:` gives a private
+// in-memory database, used by tests.
 pub async fn open(path: &str) -> Result<SqlitePool> {
     let pool = if path == ":memory:" {
         let options = SqliteConnectOptions::from_str("sqlite::memory:")?.foreign_keys(true);
@@ -63,11 +63,10 @@ async fn migrate(pool: &SqlitePool) -> Result<()> {
         .execute(pool)
         .await?;
     for (name, sql) in MIGRATIONS {
-        let done: Option<(String,)> =
-            sqlx::query_as("SELECT name FROM schema_migrations WHERE name = ?")
-                .bind(name)
-                .fetch_optional(pool)
-                .await?;
+        let done: Option<(String,)> = sqlx::query_as("SELECT name FROM schema_migrations WHERE name = ?")
+            .bind(name)
+            .fetch_optional(pool)
+            .await?;
         if done.is_some() {
             continue;
         }
@@ -84,7 +83,7 @@ async fn migrate(pool: &SqlitePool) -> Result<()> {
     Ok(())
 }
 
-/// A time as stored: `2026-12-09T03:30:00Z`.
+// A time as stored: `2026-12-09T03:30:00Z`.
 pub fn ts(at: DateTime<Utc>) -> String {
     at.to_rfc3339_opts(SecondsFormat::Secs, true)
 }
@@ -221,11 +220,10 @@ mod tests {
         assert_eq!(unlinked.state, devices::DeviceState::Revoked);
         // History is kept, and the old columns are gone.
         assert_eq!(devices::check_in_count(&pool, 1).await.unwrap(), 1);
-        let columns: Vec<(String,)> =
-            sqlx::query_as("SELECT name FROM pragma_table_info('devices')")
-                .fetch_all(&pool)
-                .await
-                .unwrap();
+        let columns: Vec<(String,)> = sqlx::query_as("SELECT name FROM pragma_table_info('devices')")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
         assert!(
             !columns
                 .iter()

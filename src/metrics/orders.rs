@@ -8,8 +8,8 @@ use crate::metrics::TimeFrame;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DailyOrders {
-    /// Orders per local day, oldest first: index 0 is fourteen days ago,
-    /// index 13 is yesterday.
+    // Orders per local day, oldest first: index 0 is fourteen days ago,
+    // index 13 is yesterday.
     pub orders: [u32; 14],
     pub sales_cents: [i64; 14],
 }
@@ -34,12 +34,12 @@ impl DailyOrders {
         Ok(out)
     }
 
-    /// The last seven complete days.
+    // The last seven complete days.
     pub fn week_sales(&self) -> [i64; 7] {
         self.sales_cents[7..].try_into().expect("seven days")
     }
 
-    /// The seven days before those.
+    // The seven days before those.
     pub fn prev_week_sales(&self) -> [i64; 7] {
         self.sales_cents[..7].try_into().expect("seven days")
     }

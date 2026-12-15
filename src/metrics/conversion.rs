@@ -5,17 +5,17 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Conversion {
-    /// Sessions so far today, and how many ended in an order.
+    // Sessions so far today, and how many ended in an order.
     pub sessions: u32,
     pub converted: u32,
-    /// The same weekday last week, up to the same time of day.
+    // The same weekday last week, up to the same time of day.
     pub last_week_sessions: u32,
     pub last_week_converted: u32,
-    /// Sessions today that added something to the cart.
+    // Sessions today that added something to the cart.
     pub added_to_cart: u32,
-    /// Where today's sessions came from, most first.
+    // Where today's sessions came from, most first.
     pub channels: Vec<(String, u32)>,
-    /// Today's weekday, Monday = 0.
+    // Today's weekday, Monday = 0.
     pub weekday: u8,
 }
 
@@ -25,8 +25,7 @@ impl Conversion {
     }
 
     pub fn last_week_rate_percent(&self) -> Option<f64> {
-        (self.last_week_sessions > 0)
-            .then(|| self.last_week_converted as f64 / self.last_week_sessions as f64 * 100.0)
+        (self.last_week_sessions > 0).then(|| self.last_week_converted as f64 / self.last_week_sessions as f64 * 100.0)
     }
 
     pub fn change_points(&self) -> Option<f64> {

@@ -16,19 +16,15 @@ use crate::state::AppState;
 pub struct Registration {
     pub device: Device,
     pub shop: Shop,
-    /// The device's token, to write onto the device. Never logged.
+    // The device's token, to write onto the device. Never logged.
     pub token: String,
-    /// The device was registered before; its old token no longer works.
+    // The device was registered before; its old token no longer works.
     pub replaced: bool,
 }
 
-/// Register the device with ID `device_id` (its Wi-Fi MAC) for the shop at
-/// `shop_domain`. The shop must exist already.
-pub async fn register(
-    state: &AppState,
-    device_id: &str,
-    shop_domain: &str,
-) -> Result<Registration> {
+// Register the device with ID `device_id` (its Wi-Fi MAC) for the shop at
+// `shop_domain`. The shop must exist already.
+pub async fn register(state: &AppState, device_id: &str, shop_domain: &str) -> Result<Registration> {
     // Check the ID before the shop, so a typo in either is named exactly.
     let mac = devices::normalize_mac(device_id)?;
     let shop = shops::require(&state.db, shop_domain).await?;

@@ -11,9 +11,9 @@ use crate::settings::Settings;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shop {
     pub id: i64,
-    /// The Shopify domain: `tidebreak-outfitters.myshopify.com`.
+    // The Shopify domain: `tidebreak-outfitters.myshopify.com`.
     pub domain: String,
-    /// The name on the device's footer.
+    // The name on the device's footer.
     pub name: String,
     pub timezone: Tz,
     pub currency: String,
@@ -65,13 +65,7 @@ fn check_domain(domain: &str) -> Result<String> {
     }
 }
 
-pub async fn add(
-    pool: &SqlitePool,
-    domain: &str,
-    name: &str,
-    timezone: &str,
-    currency: &str,
-) -> Result<Shop> {
+pub async fn add(pool: &SqlitePool, domain: &str, name: &str, timezone: &str, currency: &str) -> Result<Shop> {
     let domain = check_domain(domain)?;
     let currency = check_currency(currency)?;
     parse_timezone(timezone)?;
@@ -81,28 +75,19 @@ pub async fn add(
     if by_domain(pool, &domain).await?.is_some() {
         return Err(invalid(format!("{domain} already exists")));
     }
-    sqlx::query(
-        "INSERT INTO shops (domain, name, timezone, currency, created_at) VALUES (?, ?, ?, ?, ?)",
-    )
-    .bind(&domain)
-    .bind(name.trim())
-    .bind(timezone)
-    .bind(&currency)
-    .bind(ts(Utc::now()))
-    .execute(pool)
-    .await?;
+    sqlx::query("INSERT INTO shops (domain, name, timezone, currency, created_at) VALUES (?, ?, ?, ?, ?)")
+        .bind(&domain)
+        .bind(name.trim())
+        .bind(timezone)
+        .bind(&currency)
+        .bind(ts(Utc::now()))
+        .execute(pool)
+        .await?;
     Ok(by_domain(pool, &domain).await?.expect("just inserted"))
 }
 
-/// Change any of a shop's details. `None` leaves a field as it is.
-pub async fn edit(
-    pool: &SqlitePool,
-    domain: &str,
-    name: Option<&str>,
-    timezone: Option<&str>,
-    currency: Option<&str>,
-    ota_rollout: Option<bool>,
-) -> Result<Shop> {
+// Change any of a shop's details. `None` leaves a field as it is.
+pub async fn edit(pool: &SqlitePool, domain: &str, name: Option<&str>, timezone: Option<&str>, currency: Option<&str>, ota_rollout: Option<bool>) -> Result<Shop> {
     let shop = require(pool, domain).await?;
     let name = name.map(str::trim).unwrap_or(&shop.name).to_string();
     if name.is_empty() {
@@ -119,16 +104,14 @@ pub async fn edit(
         Some(c) => check_currency(c)?,
         None => shop.currency.clone(),
     };
-    sqlx::query(
-        "UPDATE shops SET name = ?, timezone = ?, currency = ?, ota_rollout = ? WHERE id = ?",
-    )
-    .bind(name)
-    .bind(timezone)
-    .bind(currency)
-    .bind(ota_rollout.unwrap_or(shop.ota_rollout) as i64)
-    .bind(shop.id)
-    .execute(pool)
-    .await?;
+    sqlx::query("UPDATE shops SET name = ?, timezone = ?, currency = ?, ota_rollout = ? WHERE id = ?")
+        .bind(name)
+        .bind(timezone)
+        .bind(currency)
+        .bind(ota_rollout.unwrap_or(shop.ota_rollout) as i64)
+        .bind(shop.id)
+        .execute(pool)
+        .await?;
     require(pool, domain).await
 }
 
@@ -148,7 +131,7 @@ pub async fn by_id(pool: &SqlitePool, id: i64) -> Result<Option<Shop>> {
     row.as_ref().map(from_row).transpose()
 }
 
-/// The shop, or an error that names it.
+// The shop, or an error that names it.
 pub async fn require(pool: &SqlitePool, domain: &str) -> Result<Shop> {
     by_domain(pool, domain)
         .await?
@@ -162,13 +145,12 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Shop>> {
     rows.iter().map(from_row).collect()
 }
 
-/// The shop's settings. A shop that never saved any gets the defaults.
+// The shop's settings. A shop that never saved any gets the defaults.
 pub async fn settings(pool: &SqlitePool, shop_id: i64) -> Result<Settings> {
-    let row: Option<(String,)> =
-        sqlx::query_as("SELECT settings FROM shop_settings WHERE shop_id = ?")
-            .bind(shop_id)
-            .fetch_optional(pool)
-            .await?;
+    let row: Option<(String,)> = sqlx::query_as("SELECT settings FROM shop_settings WHERE shop_id = ?")
+        .bind(shop_id)
+        .fetch_optional(pool)
+        .await?;
     Ok(match row {
         Some((json,)) => serde_json::from_str(&json)?,
         None => Settings::default(),

@@ -22,13 +22,13 @@ use crate::error::{Error, Result};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
-/// A value bound to a query.
+// A value bound to a query.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Param {
     Text(String),
     Int(i64),
-    /// A point in time. The example warehouse stores times as UTC text
-    /// (`2026-12-09T19:30:00Z`) and compares them as text.
+    // A point in time. The example warehouse stores times as UTC text
+    // (`2026-12-09T19:30:00Z`) and compares them as text.
     Time(DateTime<Utc>),
 }
 
@@ -38,7 +38,7 @@ impl From<DateTime<Utc>> for Param {
     }
 }
 
-/// A value in a result row.
+// A value in a result row.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
     Null,
@@ -47,7 +47,7 @@ pub enum Value {
     Text(String),
 }
 
-/// One result row. Columns are read by name.
+// One result row. Columns are read by name.
 #[derive(Clone, Debug)]
 pub struct Row {
     columns: Arc<HashMap<String, usize>>,
@@ -66,7 +66,7 @@ impl Row {
             .ok_or_else(|| Error::Upstream(format!("the warehouse result has no column {column}")))
     }
 
-    /// An integer. Whole-number reals are accepted, as SUM can return them.
+    // An integer. Whole-number reals are accepted, as SUM can return them.
     pub fn int(&self, column: &str) -> Result<i64> {
         match self.value(column)? {
             Value::Int(v) => Ok(*v),
@@ -85,7 +85,7 @@ impl Row {
         }
     }
 
-    /// Money: a decimal amount in the shop's currency, returned in cents.
+    // Money: a decimal amount in the shop's currency, returned in cents.
     pub fn cents(&self, column: &str) -> Result<i64> {
         match self.value(column)? {
             Value::Int(v) => Ok(v * 100),
@@ -114,7 +114,7 @@ impl Row {
         }
     }
 
-    /// A true/false column. Warehouses store these as booleans or 0/1.
+    // A true/false column. Warehouses store these as booleans or 0/1.
     pub fn flag(&self, column: &str) -> Result<bool> {
         match self.value(column)? {
             Value::Int(v) => Ok(*v != 0),
@@ -143,19 +143,14 @@ impl Row {
 }
 
 pub trait Warehouse: Send + Sync {
-    /// Run one fixed query for a shop.
-    fn query<'a>(
-        &'a self,
-        shop: &'a Shop,
-        sql: &'a str,
-        params: &'a [Param],
-    ) -> BoxFuture<'a, Result<Vec<Row>>>;
+    // Run one fixed query for a shop.
+    fn query<'a>(&'a self, shop: &'a Shop, sql: &'a str, params: &'a [Param]) -> BoxFuture<'a, Result<Vec<Row>>>;
 
-    /// When the shop's data was last rebuilt. This is the "now" every metric
-    /// is worked out for, and the UPDATED time in the footer.
+    // When the shop's data was last rebuilt. This is the "now" every metric
+    // is worked out for, and the UPDATED time in the footer.
     fn last_build_time<'a>(&'a self, shop: &'a Shop) -> BoxFuture<'a, Result<DateTime<Utc>>>;
 
-    /// True for example data: the footer says so instead of naming the store.
+    // True for example data: the footer says so instead of naming the store.
     fn is_example(&self) -> bool {
         false
     }

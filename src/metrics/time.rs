@@ -5,21 +5,19 @@
 //! last week) is worked out here and bound as a parameter, so the SQL has no
 //! date arithmetic and stays portable.
 
-use chrono::{
-    DateTime, Datelike, Duration, LocalResult, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc,
-};
+use chrono::{DateTime, Datelike, Duration, LocalResult, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 
 #[derive(Clone, Debug)]
 pub struct TimeFrame {
     pub tz: Tz,
-    /// The moment the numbers are for: the warehouse's last build time.
+    // The moment the numbers are for: the warehouse's last build time.
     pub now: DateTime<Utc>,
     today: NaiveDate,
 }
 
-/// A local wall-clock time as UTC. A time skipped by a clock change moves
-/// forward to the first real time; a repeated one takes the earlier.
+// A local wall-clock time as UTC. A time skipped by a clock change moves
+// forward to the first real time; a repeated one takes the earlier.
 pub fn local_to_utc(tz: Tz, local: NaiveDateTime) -> DateTime<Utc> {
     let mut candidate = local;
     for _ in 0..8 {
@@ -41,12 +39,12 @@ impl TimeFrame {
         }
     }
 
-    /// The local date `offset` days from today: 0 is today, -1 yesterday.
+    // The local date `offset` days from today: 0 is today, -1 yesterday.
     pub fn date(&self, offset: i64) -> NaiveDate {
         self.today + Duration::days(offset)
     }
 
-    /// Local midnight at the start of the day `offset` days from today.
+    // Local midnight at the start of the day `offset` days from today.
     pub fn day_start(&self, offset: i64) -> DateTime<Utc> {
         local_to_utc(
             self.tz,
@@ -58,54 +56,54 @@ impl TimeFrame {
         self.day_start(0)
     }
 
-    /// Start of the last seven complete days.
+    // Start of the last seven complete days.
     pub fn week_start(&self) -> DateTime<Utc> {
         self.day_start(-7)
     }
 
-    /// Start of the seven days before those.
+    // Start of the seven days before those.
     pub fn prev_week_start(&self) -> DateTime<Utc> {
         self.day_start(-14)
     }
 
-    /// The same clock time `days` days ago: 14:30 today -> 14:30 last week.
+    // The same clock time `days` days ago: 14:30 today -> 14:30 last week.
     pub fn same_time_days_ago(&self, days: i64) -> DateTime<Utc> {
         let local = self.now.with_timezone(&self.tz).naive_local() - Duration::days(days);
         local_to_utc(self.tz, local)
     }
 
-    /// Today's weekday, Monday = 0.
+    // Today's weekday, Monday = 0.
     pub fn weekday(&self) -> u8 {
         self.today.weekday().num_days_from_monday() as u8
     }
 
-    /// Weekday of the day `offset` days from today, Monday = 0.
+    // Weekday of the day `offset` days from today, Monday = 0.
     pub fn weekday_of(&self, offset: i64) -> u8 {
         self.date(offset).weekday().num_days_from_monday() as u8
     }
 
-    /// The local time of day of `now`, in hours: 14.5 is 14:30.
+    // The local time of day of `now`, in hours: 14.5 is 14:30.
     pub fn now_hour(&self) -> f64 {
         let local = self.now.with_timezone(&self.tz);
         local.hour() as f64 + local.minute() as f64 / 60.0 + local.second() as f64 / 3600.0
     }
 
-    /// Which local day a moment falls in, as an offset from today.
+    // Which local day a moment falls in, as an offset from today.
     pub fn day_offset(&self, at: DateTime<Utc>) -> i64 {
         (at.with_timezone(&self.tz).date_naive() - self.today).num_days()
     }
 
-    /// The local hour of day a moment falls in, 0 to 23.
+    // The local hour of day a moment falls in, 0 to 23.
     pub fn hour_of(&self, at: DateTime<Utc>) -> u32 {
         at.with_timezone(&self.tz).hour()
     }
 
-    /// `now` in the store's time, for the footer: `14:30`.
+    // `now` in the store's time, for the footer: `14:30`.
     pub fn updated_label(&self) -> String {
         self.now.with_timezone(&self.tz).format("%H:%M").to_string()
     }
 
-    /// `now` with its weekday, for "Data delayed": `Tuesday 11:05`.
+    // `now` with its weekday, for "Data delayed": `Tuesday 11:05`.
     pub fn updated_long_label(&self) -> String {
         self.now
             .with_timezone(&self.tz)

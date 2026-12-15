@@ -25,17 +25,17 @@ use crate::state::AppState;
 
 pub const WAREHOUSE_POLL: Duration = Duration::from_secs(5 * 60);
 pub const CONNECTOR_POLL: Duration = Duration::from_secs(30 * 60);
-/// Numbers older than this are not shown: the device says "Data delayed".
+// Numbers older than this are not shown: the device says "Data delayed".
 pub const DELAYED_AFTER_HOURS: i64 = 3;
 
-/// The moment the shop's warehouse numbers are for.
+// The moment the shop's warehouse numbers are for.
 async fn build_time(state: &AppState, shop: &Shop) -> Result<DateTime<Utc>> {
     state.warehouse.last_build_time(shop).await
 }
 
-/// Recompute the warehouse screens if the warehouse has rebuilt since the
-/// last time, or if `force` (after a settings change). Returns whether it
-/// recomputed.
+// Recompute the warehouse screens if the warehouse has rebuilt since the
+// last time, or if `force` (after a settings change). Returns whether it
+// recomputed.
 pub async fn refresh_warehouse(state: &AppState, shop: &Shop, force: bool) -> Result<bool> {
     let now = state.clock.now();
     let result: Result<bool> = async {
@@ -48,8 +48,7 @@ pub async fn refresh_warehouse(state: &AppState, shop: &Shop, force: bool) -> Re
             return Ok(false);
         }
         let settings = shops::settings(&state.db, shop.id).await?;
-        let computed =
-            compute::warehouse_screens(state.warehouse.as_ref(), shop, &settings, built).await?;
+        let computed = compute::warehouse_screens(state.warehouse.as_ref(), shop, &settings, built).await?;
         for screen in &computed.screens {
             store::put_snapshot(&state.db, shop.id, screen, built).await?;
         }
@@ -64,14 +63,13 @@ pub async fn refresh_warehouse(state: &AppState, shop: &Shop, force: bool) -> Re
     result
 }
 
-/// Fetch today's sessions from Shopify, if the shop has connected it.
+// Fetch today's sessions from Shopify, if the shop has connected it.
 pub async fn refresh_shopify(state: &AppState, shop: &Shop) -> Result<()> {
     let Some(key) = &state.config.master_key else {
         return Ok(());
     };
     let now = state.clock.now();
-    let Some((secret, detail)) = store::credential(&state.db, key, shop.id, "shopify").await?
-    else {
+    let Some((secret, detail)) = store::credential(&state.db, key, shop.id, "shopify").await? else {
         return store::delete_snapshot(&state.db, shop.id, ScreenKind::Conversion).await;
     };
     let fetched: Result<(ScreenData, DateTime<Utc>)> = async {
@@ -121,9 +119,9 @@ pub async fn refresh_shopify(state: &AppState, shop: &Shop) -> Result<()> {
     Ok(())
 }
 
-/// Refresh everything for one shop, now. Used at start, after a settings
-/// change, and after an account is connected. Failures are logged and
-/// recorded, not returned: the last good numbers stay.
+// Refresh everything for one shop, now. Used at start, after a settings
+// change, and after an account is connected. Failures are logged and
+// recorded, not returned: the last good numbers stay.
 pub async fn refresh_shop(state: &AppState, shop: &Shop, force: bool) {
     for (source, result) in [
         ("shopify", refresh_shopify(state, shop).await),
@@ -138,7 +136,7 @@ pub async fn refresh_shop(state: &AppState, shop: &Shop, force: bool) {
     }
 }
 
-/// Refresh every shop once.
+// Refresh every shop once.
 pub async fn refresh_all(state: &AppState) -> Result<()> {
     for shop in shops::list(&state.db).await? {
         refresh_shop(state, &shop, false).await;
@@ -146,7 +144,7 @@ pub async fn refresh_all(state: &AppState) -> Result<()> {
     Ok(())
 }
 
-/// One shop's loop: the warehouse every 5 minutes, the connectors every 30.
+// One shop's loop: the warehouse every 5 minutes, the connectors every 30.
 async fn shop_loop(state: AppState, shop_id: i64) {
     let mut ticks = 0u64;
     let connector_every = CONNECTOR_POLL.as_secs() / WAREHOUSE_POLL.as_secs();
@@ -171,8 +169,8 @@ async fn shop_loop(state: AppState, shop_id: i64) {
     }
 }
 
-/// Start the background refresh: one task per shop, including shops added
-/// while the server runs.
+// Start the background refresh: one task per shop, including shops added
+// while the server runs.
 pub fn spawn(state: AppState) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut running: HashMap<i64, tokio::task::JoinHandle<()>> = HashMap::new();
@@ -182,8 +180,7 @@ pub fn spawn(state: AppState) -> tokio::task::JoinHandle<()> {
                     for shop in list {
                         let stopped = running.get(&shop.id).is_none_or(|task| task.is_finished());
                         if stopped {
-                            running
-                                .insert(shop.id, tokio::spawn(shop_loop(state.clone(), shop.id)));
+                            running.insert(shop.id, tokio::spawn(shop_loop(state.clone(), shop.id)));
                         }
                     }
                 }

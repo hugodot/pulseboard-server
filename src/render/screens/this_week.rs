@@ -3,9 +3,7 @@
 use crate::metrics::ThisWeek;
 use crate::metrics::format::{money, money_exact, percent1, thousands, weekday_long};
 use crate::render::canvas::{BLACK, Canvas, Rect};
-use crate::render::frame::{
-    self, CHART_FLOOR, Frame, Header, LABEL, LEFT, Trend, WEEK_BAR_X, round_half_even,
-};
+use crate::render::frame::{self, CHART_FLOOR, Frame, Header, LABEL, LEFT, Trend, WEEK_BAR_X, round_half_even};
 
 const PLOT_H: f64 = 118.0;
 
