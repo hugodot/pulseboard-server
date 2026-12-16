@@ -329,7 +329,7 @@ pub async fn page_html(state: &AppState) -> Result<Html<String>> {
                 .map(|r| format!("{r} dBm"))
                 .unwrap_or_else(|| "-".into()),
             escape(d.last.firmware.as_deref().unwrap_or("-")),
-            escape(d.current_screen.as_deref().unwrap_or("-")),
+            escape(&d.showing()),
         );
     }
     body += "</table>";

@@ -35,6 +35,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0005_upcroft_only",
         include_str!("../../migrations/0005_upcroft_only.sql"),
     ),
+    (
+        "0006_screen_batches",
+        include_str!("../../migrations/0006_screen_batches.sql"),
+    ),
 ];
 
 // Open (and create) the database at `path`. `:memory:` gives a private

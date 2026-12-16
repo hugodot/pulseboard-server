@@ -6,6 +6,7 @@ pub mod extract;
 pub mod firmware;
 pub mod html;
 pub mod screen;
+pub mod screens;
 pub mod settings;
 
 use axum::Router;
@@ -21,6 +22,8 @@ pub fn router(state: AppState) -> Router {
         .route("/healthz", get(healthz))
         .route("/connectiontest", post(connection_test))
         // The device. It has one request; it never registers itself.
+        .route("/devices/screens", get(screens::screens))
+        // One screen at a time, for firmware before 0.5.0.
         .route("/devices/screen", get(screen::screen))
         .route("/firmware/{file}", get(firmware::firmware))
         // Us.

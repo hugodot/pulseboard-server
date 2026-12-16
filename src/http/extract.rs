@@ -44,6 +44,11 @@ pub struct DeviceHeaders {
     pub bearer: Option<String>,
     pub wake: WakeReason,
     pub if_none_match: Option<String>,
+    // `X-Max-Screens`: the most screens the device can keep at once.
+    pub max_screens: Option<u32>,
+    // `X-Screens-Shown`: how many screens of the batch it holds it is done
+    // with. The next batch starts with the one after those.
+    pub screens_shown: Option<u32>,
     pub telemetry: Telemetry,
 }
 
@@ -69,6 +74,8 @@ impl<S: Send + Sync> FromRequestParts<S> for DeviceHeaders {
             bearer,
             wake: WakeReason::parse(get("x-wake-reason")),
             if_none_match: get("if-none-match").map(str::to_string),
+            max_screens: get("x-max-screens").and_then(|v| v.parse().ok()),
+            screens_shown: get("x-screens-shown").and_then(|v| v.parse().ok()),
             telemetry: Telemetry {
                 firmware: get("x-firmware-version").map(short),
                 battery_mv: get("x-battery-mv").and_then(|v| v.parse().ok()),

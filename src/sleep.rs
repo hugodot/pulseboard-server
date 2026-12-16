@@ -14,6 +14,52 @@ use crate::settings::Settings;
 pub const MIN_SECONDS: u32 = 60;
 pub const MAX_SECONDS: u32 = 24 * 60 * 60;
 
+// Where a moment falls against a shop's quiet hours.
+enum Quiet {
+    // The shop has no quiet hours.
+    Off,
+    // In them now, with this many seconds until they end.
+    Now { ends_in: i64 },
+    // Daytime, with this many seconds until they begin.
+    Later { starts_in: i64 },
+}
+
+fn quiet(settings: &Settings, tz: Tz, now: DateTime<Utc>) -> Quiet {
+    if !settings.quiet_hours {
+        return Quiet::Off;
+    }
+    let local = now.with_timezone(&tz);
+    let minute = local.hour() * 60 + local.minute();
+    let (start, end) = (settings.quiet_start_minutes(), settings.quiet_end_minutes());
+    // Quiet hours usually run over midnight: 22:00 to 07:00.
+    let in_them = if start < end {
+        minute >= start && minute < end
+    } else {
+        minute >= start || minute < end
+    };
+    // The next time the clock reads `at` minutes past midnight, from now.
+    let seconds_until = |at: u32| {
+        let mut day = local.date_naive();
+        if minute >= at {
+            day += Duration::days(1);
+        }
+        let then = local_to_utc(
+            tz,
+            day.and_hms_opt(at / 60, at % 60, 0).expect("valid time"),
+        );
+        (then - now).num_seconds().max(0)
+    };
+    if in_them {
+        Quiet::Now {
+            ends_in: seconds_until(end),
+        }
+    } else {
+        Quiet::Later {
+            starts_in: seconds_until(start),
+        }
+    }
+}
+
 // Seconds the device should sleep before its next screen request.
 // `settings` and `tz` are the shop's. `None` gives the plain default.
 pub fn refresh_seconds(shop: Option<(&Settings, Tz)>, now: DateTime<Utc>, default_seconds: u32) -> u32 {
@@ -21,32 +67,30 @@ pub fn refresh_seconds(shop: Option<(&Settings, Tz)>, now: DateTime<Utc>, defaul
     let Some((settings, tz)) = shop else {
         return normal;
     };
-    if !settings.quiet_hours {
-        return normal;
+    match quiet(settings, tz, now) {
+        Quiet::Now { ends_in } => (ends_in as u32).clamp(MIN_SECONDS, MAX_SECONDS),
+        Quiet::Off | Quiet::Later { .. } => normal,
     }
-    let local = now.with_timezone(&tz);
-    let minute = local.hour() * 60 + local.minute();
-    let (start, end) = (settings.quiet_start_minutes(), settings.quiet_end_minutes());
-    // Quiet hours usually run over midnight: 22:00 to 07:00.
-    let quiet = if start < end {
-        minute >= start && minute < end
-    } else {
-        minute >= start || minute < end
-    };
-    if !quiet {
-        return normal;
+}
+
+// How many screens to send in one batch, and how long each stays up.
+// `wanted` is the most to send, `each_seconds` the usual time per screen.
+//
+// In quiet hours: one screen, until they end. A batch that would run into
+// quiet hours is cut short, so the device asks again as they begin and is
+// then told to sleep until morning.
+pub fn batch_plan(settings: &Settings, tz: Tz, now: DateTime<Utc>, each_seconds: u32, wanted: usize) -> (usize, u32) {
+    let each = each_seconds.clamp(MIN_SECONDS, MAX_SECONDS);
+    let wanted = wanted.max(1);
+    match quiet(settings, tz, now) {
+        Quiet::Off => (wanted, each),
+        Quiet::Now { ends_in } => (1, (ends_in as u32).clamp(MIN_SECONDS, MAX_SECONDS)),
+        Quiet::Later { starts_in } => {
+            // Enough screens to reach the start of quiet hours, and no more.
+            let fit = (starts_in as u64).div_ceil(each as u64).max(1);
+            (wanted.min(fit as usize), each)
+        }
     }
-    let mut ends_on = local.date_naive();
-    if minute >= end {
-        ends_on += Duration::days(1);
-    }
-    let ends_at = local_to_utc(
-        tz,
-        ends_on
-            .and_hms_opt(end / 60, end % 60, 0)
-            .expect("valid time"),
-    );
-    ((ends_at - now).num_seconds().max(0) as u32).clamp(MIN_SECONDS, MAX_SECONDS)
 }
 
 #[cfg(test)]
@@ -60,6 +104,55 @@ mod tests {
     }
 
     const NY: Tz = chrono_tz::America::New_York;
+
+    #[test]
+    fn a_batch_is_five_by_day_and_one_at_night() {
+        let s = Settings::default();
+        // 14:30 in New York: five screens, ten minutes each.
+        assert_eq!(
+            batch_plan(&s, NY, at("2026-12-09T19:30:00Z"), 600, 5),
+            (5, 600)
+        );
+        // A shop with three screens sends three; one is never rounded to none.
+        assert_eq!(
+            batch_plan(&s, NY, at("2026-12-09T19:30:00Z"), 600, 3),
+            (3, 600)
+        );
+        assert_eq!(
+            batch_plan(&s, NY, at("2026-12-09T19:30:00Z"), 600, 0),
+            (1, 600)
+        );
+        // 23:00: one screen, kept until 07:00.
+        assert_eq!(
+            batch_plan(&s, NY, at("2026-12-10T04:00:00Z"), 600, 5),
+            (1, 8 * 3600)
+        );
+        // 21:35: quiet hours begin in 25 minutes. Three screens cover that,
+        // so the device asks again at 22:05 and is then told to sleep.
+        assert_eq!(
+            batch_plan(&s, NY, at("2026-12-10T02:35:00Z"), 600, 5),
+            (3, 600)
+        );
+        // 21:59:30: one screen, and it asks again just after 22:00.
+        assert_eq!(
+            batch_plan(&s, NY, at("2026-12-10T02:59:30Z"), 600, 5),
+            (1, 600)
+        );
+        // 07:00 sharp: a full batch again.
+        assert_eq!(
+            batch_plan(&s, NY, at("2026-12-10T12:00:00Z"), 600, 5),
+            (5, 600)
+        );
+        // No quiet hours: always the full batch.
+        let awake = Settings {
+            quiet_hours: false,
+            ..Settings::default()
+        };
+        assert_eq!(
+            batch_plan(&awake, NY, at("2026-12-10T04:00:00Z"), 600, 5),
+            (5, 600)
+        );
+    }
 
     #[test]
     fn daytime_gets_the_default_clamped() {

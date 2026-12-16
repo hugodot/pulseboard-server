@@ -60,12 +60,28 @@ pub struct Device {
     pub token_hash: String,
     pub shop_id: Option<i64>,
     pub state: DeviceState,
+    // The place in the shop's list of the first screen it was last sent.
     pub screen_pos: i64,
+    // How many screens it was last sent in one go.
+    pub batch_count: i64,
     pub greeted: bool,
     pub ota_rollout: bool,
+    // The first screen it was last sent.
     pub current_screen: Option<String>,
     pub last_seen_at: Option<DateTime<Utc>>,
     pub last: Telemetry,
+}
+
+impl Device {
+    // What it was last sent, for the admin page and `status`: `late_orders`,
+    // or `late_orders +4` when that was the first of five.
+    pub fn showing(&self) -> String {
+        match (&self.current_screen, self.batch_count) {
+            (None, _) => "-".to_string(),
+            (Some(first), more) if more > 1 => format!("{first} +{}", more - 1),
+            (Some(first), _) => first.clone(),
+        }
+    }
 }
 
 fn from_row(row: &sqlx::sqlite::SqliteRow) -> Device {
@@ -78,6 +94,7 @@ fn from_row(row: &sqlx::sqlite::SqliteRow) -> Device {
         shop_id: row.get("shop_id"),
         state: DeviceState::parse(&state),
         screen_pos: row.get("screen_pos"),
+        batch_count: row.get("batch_count"),
         greeted: row.get::<i64, _>("greeted") != 0,
         ota_rollout: row.get::<i64, _>("ota_rollout") != 0,
         current_screen: row.get("current_screen"),
@@ -249,18 +266,38 @@ pub async fn set_rollout(pool: &SqlitePool, device_id: i64, on: bool) -> Result<
     Ok(())
 }
 
+// What a device was sent at one check-in.
+#[derive(Clone, Copy, Debug)]
+pub struct Sent<'a> {
+    // The first screen of the batch.
+    pub screen: &'a str,
+    // Its place in the shop's list.
+    pub screen_pos: i64,
+    // How many screens the batch held.
+    pub batch_count: i64,
+    // The device has now shown "Hello".
+    pub greeted: bool,
+}
+
 // Record a screen request: the latest values on the device row, and a line
 // of history.
-pub async fn check_in(pool: &SqlitePool, device_id: i64, telemetry: &Telemetry, screen: &str, screen_pos: i64, greeted: bool, at: DateTime<Utc>) -> Result<()> {
+pub async fn check_in(pool: &SqlitePool, device_id: i64, telemetry: &Telemetry, sent: &Sent<'_>, at: DateTime<Utc>) -> Result<()> {
+    let Sent {
+        screen,
+        screen_pos,
+        batch_count,
+        greeted,
+    } = *sent;
     let at = ts(at);
     let charging = telemetry.charging.map(|c| c as i64);
     sqlx::query(
-        "UPDATE devices SET current_screen = ?, screen_pos = ?, greeted = ?, last_seen_at = ?,
+        "UPDATE devices SET current_screen = ?, screen_pos = ?, batch_count = ?, greeted = ?, last_seen_at = ?,
                 battery_mv = ?, battery_percent = ?, charging = ?, wifi_rssi = ?, firmware = ?, wake_reason = ?
          WHERE id = ?",
     )
     .bind(screen)
     .bind(screen_pos)
+    .bind(batch_count)
     .bind(greeted as i64)
     .bind(&at)
     .bind(telemetry.battery_mv)
@@ -414,18 +451,30 @@ mod tests {
             wake_reason: Some("timer".into()),
         };
         let at = db::parse_ts("2026-12-09T19:30:00Z").unwrap();
-        check_in(&pool, dev.id, &telemetry, "late_orders", 2, true, at)
+        let sent = Sent {
+            screen: "late_orders",
+            screen_pos: 2,
+            batch_count: 5,
+            greeted: true,
+        };
+        check_in(&pool, dev.id, &telemetry, &sent, at)
             .await
             .unwrap();
-        check_in(&pool, dev.id, &telemetry, "late_orders", 2, true, at)
+        check_in(&pool, dev.id, &telemetry, &sent, at)
             .await
             .unwrap();
         let dev = by_id(&pool, dev.id).await.unwrap().unwrap();
         assert_eq!(dev.last, telemetry);
         assert_eq!(
-            (dev.screen_pos, dev.greeted, dev.last_seen_at),
-            (2, true, Some(at))
+            (
+                dev.screen_pos,
+                dev.batch_count,
+                dev.greeted,
+                dev.last_seen_at
+            ),
+            (2, 5, true, Some(at))
         );
+        assert_eq!(dev.showing(), "late_orders +4");
         assert_eq!(check_in_count(&pool, dev.id).await.unwrap(), 2);
     }
 }

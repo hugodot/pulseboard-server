@@ -307,7 +307,7 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
                         .map(|p| format!("{p}%"))
                         .unwrap_or_else(|| "-".into()),
                     if r.low_battery { " (LOW)" } else { "" },
-                    d.current_screen.as_deref().unwrap_or("-"),
+                    d.showing(),
                     d.last.firmware.as_deref().unwrap_or("-"),
                     if r.errors.is_empty() {
                         String::new()
