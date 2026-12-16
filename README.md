@@ -172,8 +172,18 @@ Read from the environment at start. None is needed to run on your desk.
 ## The screens
 
 A new shop sees Late orders, Where is it? and Response first: the three an
-owner cannot get from their phone. DOWN steps through the list. The timer
-keeps the current screen. Each shop can choose and reorder its screens.
+owner cannot get from their phone. Each shop can choose and reorder its
+screens.
+
+**The display works through the list by itself.** At every timed update,
+about every ten minutes, it moves on to the next screen, and after the last
+it starts again. DOWN skips ahead; OK refreshes the screen that is up. A
+shop can switch this off on its settings page, and then one screen stays up
+until DOWN is pressed, redrawn only when its numbers change.
+
+Moving on means a new picture every ten minutes, so the panel redraws each
+time. That uses more battery than leaving it alone. How much has not been
+measured.
 
 | # | Screen | Shows | Rule |
 |---|---|---|---|

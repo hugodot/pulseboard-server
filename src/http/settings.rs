@@ -96,6 +96,11 @@ async fn render(state: &AppState, shop: &Shop, link: &str, settings: &Settings, 
         );
     }
     b += "</ol>";
+    b += &format!(
+        "<div class=\"check\"><input type=\"checkbox\" name=\"rotate_screens\" id=\"rotate_screens\"{}><label for=\"rotate_screens\" style=\"margin:0\">Move on to the next screen at every update, about every 10 minutes</label></div>\
+         <p class=\"soft\">Off, the display stays on one screen until DOWN is pressed.</p>",
+        checked(settings.rotate_screens)
+    );
 
     b += "<h2>Shipping</h2>";
     b += &format!(
@@ -295,6 +300,7 @@ pub fn settings_from_form(current: &Settings, form: &[(String, String)]) -> Sett
         .map(String::from)
         .collect();
     s.quiet_hours = one("quiet_hours").is_some();
+    s.rotate_screens = one("rotate_screens").is_some();
     if let Some(v) = one("quiet_start") {
         s.quiet_start = v.chars().take(5).collect();
     }
@@ -392,7 +398,10 @@ mod tests {
         assert_eq!((s.handling_days, s.ship_cutoff.as_str()), (3, "15:30"));
         assert_eq!(s.wismo_tags, vec!["order-status", "parcel-chase"]);
         // Unticked boxes are simply absent from a form post.
-        assert!(!s.quiet_hours);
+        assert!(!s.quiet_hours && !s.rotate_screens);
+        let mut ticked = posted.clone();
+        ticked.push(("rotate_screens".into(), "on".into()));
+        assert!(settings_from_form(&Settings::default(), &ticked).rotate_screens);
         assert_eq!(
             (s.quiet_start.as_str(), s.quiet_end.as_str()),
             ("21:00", "06:30")

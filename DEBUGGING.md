@@ -9,7 +9,9 @@ server is this folder.
 | You see | Usual cause | Check |
 |---|---|---|
 | The device stopped checking in | **Quiet hours.** A new shop has them on, 22:00 to 07:00 in the shop's own time zone. The server tells the device to sleep until morning | The shop's time zone (`shop list`) against the clock. Fix the zone or turn quiet hours off, then press OK on the device |
-| The picture never changes | The example data is one frozen moment, so the server answers "nothing new" and the panel is left alone | "Last check-in" on `/admin` is the proof it is alive, not the picture |
+| It checks in only now and then | **A phone hotspot.** A hotspot stops broadcasting when nothing is using it, so a device that slept for ten minutes cannot find it again | Which Wi-Fi the device is on. On a hotspot this is expected: it only checks in while the hotspot is awake |
+| The screen stays the same all day | Screens that move on by themselves are switched off for the shop, or the device is not checking in | The switch under "Screens" on the shop's settings page; "Last check-in" on `/admin` |
+| It checks in but the picture does not change | With rotation off, the same picture means "nothing new": the panel is left alone on purpose. The example data never changes | Not a fault. Press DOWN, or switch rotation on |
 | A change on the server has no effect | The device only learns anything when it next asks. Nothing reaches it while it sleeps | Press OK on the device |
 | "Not registered" on the panel | The device has no token: it was flashed without `tools/provision.py` | Register it (ONBOARDING.md, step 2) |
 | "Needs our help" on the panel | The server refused the device's token: revoked, registered again since, or a database that does not know it | `device list`. Register it again |
@@ -188,6 +190,7 @@ first request to get the Hello screen.
 | What | Value |
 |---|---|
 | Normal sleep between check-ins | 600 seconds |
+| The display moves to the next screen | at every timed check-in, unless the shop switched it off |
 | Quiet hours on a new shop | on, 22:00 to 07:00, shop time |
 | "Hello, \<store\>" stays for | 60 seconds |
 | "Data delayed" replaces the screens after | 3 hours without fresh numbers |

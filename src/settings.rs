@@ -13,6 +13,10 @@ pub struct Settings {
     // The screens to show, in order. DOWN steps through them.
     #[serde(deserialize_with = "known_screens")]
     pub screens: Vec<ScreenKind>,
+    // Move on to the next screen at every timed update (about every ten
+    // minutes), so the display works through the list by itself. Off, it
+    // stays on one screen until DOWN is pressed.
+    pub rotate_screens: bool,
     // An order is late once it is paid and unshipped for longer than this.
     pub handling_days: u32,
     // The time orders must ship by, shown on the late-orders screen.
@@ -33,6 +37,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             screens: ScreenKind::PILOT_ORDER.to_vec(),
+            rotate_screens: true,
             handling_days: 2,
             ship_cutoff: "16:00".into(),
             wismo_tags: [

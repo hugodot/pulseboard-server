@@ -113,6 +113,8 @@ by email after the box arrives:
 On that page the owner can:
 
 - choose which screens show, and in what order
+- choose whether the display moves through them by itself (it does unless
+  they switch it off) or stays on one screen
 - set their handling time (after how many days a paid order counts as late)
 - tick the Gorgias tags their team uses for "where is my order?" tickets
 - set quiet hours, when the screen stops updating overnight
@@ -151,7 +153,9 @@ Print on one side of an A6 card.
 > choose the other one.
 >
 > **Buttons**
-> - **DOWN:** show the next screen. Hold for 3 seconds to switch off.
+> - **DOWN:** show the next screen now. Hold for 3 seconds to switch off.
+>   Left alone, it moves to the next screen by itself about every ten
+>   minutes.
 > - **OK:** update now. Hold for 5 seconds to change Wi-Fi.
 >
 > **"Updated" time:** the bottom right corner shows when the numbers were

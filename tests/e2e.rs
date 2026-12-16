@@ -201,6 +201,15 @@ async fn a_registered_unit_from_first_wake_to_revoked() {
     let server = Server::start(config, false).await;
     let token = server.register_unit().await;
     let shop = server.shop().await;
+    // This shop keeps one screen up until DOWN is pressed. (Screens that
+    // move on by themselves have their own test.)
+    let steady = Settings {
+        rotate_screens: false,
+        ..Settings::default()
+    };
+    shops::save_settings(&server.state.db, shop.id, &steady)
+        .await
+        .unwrap();
 
     // First wake after provisioning: "Hello, <store>", for one minute.
     let r = server.wake(&token, "boot", None, "0.2.0").await;
@@ -351,6 +360,147 @@ async fn a_registered_unit_from_first_wake_to_revoked() {
         server.wake(&token, "timer", None, "0.2.0").await.status(),
         401
     );
+}
+
+#[tokio::test]
+async fn the_display_works_through_the_screens_by_itself() {
+    let server = Server::start(Config::for_tests(), false).await;
+    let token = server.register_unit().await;
+    let shop = server.shop().await;
+    // What the device was last sent, as the admin page would show it.
+    let showing = || async {
+        devices::find(&server.state.db, MAC)
+            .await
+            .unwrap()
+            .current_screen
+            .unwrap()
+    };
+    // A new shop's screens, in order. Conversion needs Shopify, so ten.
+    let order: Vec<&str> = ScreenKind::PILOT_ORDER
+        .iter()
+        .filter(|k| **k != ScreenKind::Conversion)
+        .map(|k| k.key())
+        .collect();
+    assert_eq!(order.len(), 10);
+    assert!(
+        Settings::default().rotate_screens,
+        "a new shop's screens rotate"
+    );
+
+    // Hello first. The timer then shows the first screen: it is not skipped.
+    server.wake(&token, "boot", None, "0.4.0").await;
+    assert_eq!(showing().await, "hello");
+    let r = server.wake(&token, "timer", None, "0.4.0").await;
+    let mut etag = header(&r, "etag").to_string();
+    assert_eq!(
+        r.bytes().await.unwrap().to_vec(),
+        server.expected(ScreenKind::LateOrders).await
+    );
+
+    // Every timed update after that is a new picture: the next screen in
+    // the list, round and round.
+    for step in 1..=12 {
+        let r = server.wake(&token, "timer", Some(&etag), "0.4.0").await;
+        assert_eq!(
+            r.status(),
+            200,
+            "step {step}: a different screen, so a full picture"
+        );
+        assert_eq!(header(&r, "x-refresh-seconds"), "600");
+        assert_ne!(header(&r, "etag"), etag);
+        etag = header(&r, "etag").to_string();
+        assert_eq!(r.bytes().await.unwrap().len(), 15_000);
+        assert_eq!(showing().await, order[step % order.len()], "step {step}");
+    }
+    // Twelve steps from the first of ten: back round to the third.
+    assert_eq!(showing().await, "response");
+
+    // OK refreshes the screen that is up: same picture, nothing to draw.
+    let r = server
+        .wake(&token, "button_refresh", Some(&etag), "0.4.0")
+        .await;
+    assert_eq!(r.status(), 304);
+    assert_eq!(showing().await, "response");
+    // DOWN still skips ahead, and the timer carries on from there.
+    server
+        .wake(&token, "button_next", Some(&etag), "0.4.0")
+        .await;
+    assert_eq!(showing().await, "sales_today");
+    server.wake(&token, "timer", None, "0.4.0").await;
+    assert_eq!(showing().await, "refunds");
+
+    // The owner switches it off on the settings page: the screen stays put.
+    let link = store::create_settings_link(&server.state.db, shop.id)
+        .await
+        .unwrap();
+    let page = server
+        .http
+        .get(format!("{}/s/{link}", server.base))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        page.contains("name=\"rotate_screens\" id=\"rotate_screens\" checked"),
+        "{page}"
+    );
+    let mut form: Vec<(&str, &str)> = order
+        .iter()
+        .flat_map(|k| [("order", *k), ("show", *k)])
+        .collect();
+    // An unticked box is simply absent from what the browser sends.
+    form.extend([
+        ("handling_days", "2"),
+        ("ship_cutoff", "16:00"),
+        ("quiet_start", "22:00"),
+        ("quiet_end", "07:00"),
+        ("reply_goal_minutes", "60"),
+    ]);
+    let saved = server
+        .http
+        .post(format!("{}/s/{link}", server.base))
+        .form(&form)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(saved.status(), 303);
+    assert!(
+        !shops::settings(&server.state.db, shop.id)
+            .await
+            .unwrap()
+            .rotate_screens
+    );
+    let r = server.wake(&token, "timer", None, "0.4.0").await;
+    let etag = header(&r, "etag").to_string();
+    assert_eq!(showing().await, "refunds");
+    let r = server.wake(&token, "timer", Some(&etag), "0.4.0").await;
+    assert_eq!(r.status(), 304, "same screen, same picture");
+    let page = server
+        .http
+        .get(format!("{}/s/{link}", server.base))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(
+        page.contains("name=\"rotate_screens\" id=\"rotate_screens\">"),
+        "unticked now: {page}"
+    );
+
+    // DOWN on the Hello screen shows the first screen too, not the second.
+    let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let out = cli::run(&server.state, &args(&["device", "register", MAC, SHOP]))
+        .await
+        .unwrap();
+    let token = token_in(&out);
+    server.wake(&token, "boot", None, "0.4.0").await;
+    assert_eq!(showing().await, "hello");
+    server.wake(&token, "button_next", None, "0.4.0").await;
+    assert_eq!(showing().await, "late_orders");
 }
 
 #[tokio::test]

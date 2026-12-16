@@ -13,6 +13,7 @@ use super::extract::{DeviceHeaders, WakeReason};
 use crate::db::devices::{self, DeviceState};
 use crate::db::{shops, store};
 use crate::error::{AppError, AppResult};
+use crate::metrics::ScreenKind;
 use crate::render::screens::status;
 use crate::state::AppState;
 use crate::{etag, ota, show, sleep, token};
@@ -65,8 +66,22 @@ pub async fn screen(State(state): State<AppState>, headers: DeviceHeaders) -> Ap
     } else {
         let len = list.len() as i64;
         pos = pos.rem_euclid(len);
-        // DOWN moves on; any other wake-up keeps the current screen.
-        if headers.wake == WakeReason::ButtonNext {
+        // DOWN moves on to the next screen. So does the timer, if the shop
+        // has its screens rotating. OK and a power-on keep the screen.
+        let moves_on = match headers.wake {
+            WakeReason::ButtonNext => true,
+            WakeReason::Timer => settings.rotate_screens,
+            _ => false,
+        };
+        // Only move on from one of the shop's own screens. After "Hello" or
+        // "Data delayed" the screen at the current place has not been seen
+        // yet, so it is shown first.
+        let on_a_shop_screen = device
+            .current_screen
+            .as_deref()
+            .and_then(ScreenKind::from_key)
+            .is_some();
+        if moves_on && on_a_shop_screen {
             pos = (pos + 1) % len;
         }
         match store::snapshot(&state.db, shop.id, list[pos as usize]).await? {
