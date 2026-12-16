@@ -39,6 +39,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0006_screen_batches",
         include_str!("../../migrations/0006_screen_batches.sql"),
     ),
+    (
+        "0007_one_record_per_unit",
+        include_str!("../../migrations/0007_one_record_per_unit.sql"),
+    ),
 ];
 
 // Open (and create) the database at `path`. `:memory:` gives a private
@@ -245,6 +249,60 @@ mod tests {
                 .iter()
                 .any(|(c,)| c == "pair_code" || c == "factory")
         );
+    }
+
+    #[tokio::test]
+    async fn a_unit_registered_twice_is_left_with_one_record() {
+        // As the versions before this one left it: registering a unit again
+        // kept its old record, marked revoked, next to the new one.
+        let pool = open(":memory:").await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO shops (id, domain, name, timezone, currency, created_at)
+                 VALUES (1, 'a.myshopify.com', 'A', 'UTC', 'USD', '2026-12-09T00:00:00Z');
+             INSERT INTO devices (id, mac, token_hash, shop_id, state, created_at) VALUES
+                 (1, 'AA:BB:CC:DD:EE:01', 'old-token', 1, 'revoked', '2026-12-09T00:00:00Z'),
+                 (2, 'AA:BB:CC:DD:EE:01', 'new-token', 1, 'paired', '2026-12-10T00:00:00Z'),
+                 (3, 'AA:BB:CC:DD:EE:02', 'swapped-out', 1, 'revoked', '2026-12-09T00:00:00Z'),
+                 (4, 'AA:BB:CC:DD:EE:03', 'older', 1, 'revoked', '2026-12-09T00:00:00Z'),
+                 (5, 'AA:BB:CC:DD:EE:03', 'newer', 1, 'revoked', '2026-12-10T00:00:00Z'),
+                 (6, 'AA:BB:CC:DD:EE:04', 'only', 1, 'paired', '2026-12-09T00:00:00Z');
+             INSERT INTO device_telemetry (device_id, at) VALUES
+                 (1, '2026-12-09T00:10:00Z'), (1, '2026-12-09T00:20:00Z'), (2, '2026-12-10T00:10:00Z'),
+                 (3, '2026-12-09T00:10:00Z'), (4, '2026-12-09T00:10:00Z'), (6, '2026-12-09T00:10:00Z');",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (name, sql) = MIGRATIONS[6];
+        assert_eq!(name, "0007_one_record_per_unit");
+        sqlx::raw_sql(sql).execute(&pool).await.unwrap();
+
+        // One record per unit: the one that works, or else the newest.
+        let kept: Vec<(i64, String)> = sqlx::query_as("SELECT id, token_hash FROM devices ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        let kept: Vec<(i64, &str)> = kept.iter().map(|(id, t)| (*id, t.as_str())).collect();
+        assert_eq!(
+            kept,
+            [
+                (2, "new-token"),
+                (3, "swapped-out"),
+                (5, "newer"),
+                (6, "only")
+            ]
+        );
+        // A unit that was revoked on purpose is still listed as revoked.
+        let revoked = devices::by_id(&pool, 3).await.unwrap().unwrap();
+        assert_eq!(revoked.state, devices::DeviceState::Revoked);
+        // No check-in is lost: each kept record has its unit's whole history.
+        for (id, count) in [(2, 3), (3, 1), (5, 1), (6, 1)] {
+            assert_eq!(
+                devices::check_in_count(&pool, id).await.unwrap(),
+                count,
+                "device {id}"
+            );
+        }
     }
 
     #[test]

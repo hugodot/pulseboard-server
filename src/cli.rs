@@ -29,6 +29,7 @@ Devices (a device is named by its ID, like AA:BB:CC:DD:EE:FF)
   device assign <device> <shop domain>   move a registered unit to another shop
   device swap <old device> <new device>  replace a broken unit
   device revoke <device>                 stop a unit's token working
+  device remove <device>                 take a revoked unit off the list, with its check-in history
   device rollout <device> on|off         send this unit new firmware
 
 A device never registers itself. `device register` makes its token; put it
@@ -239,6 +240,19 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
             devices::revoke(&state.db, device.id).await?;
             say!(
                 "{} is revoked. It will show \"Needs our help\" at its next wake-up.",
+                device.mac
+            );
+        }
+        ("device", "remove") => {
+            let device = devices::find(&state.db, need(&args, 2, "the device")?).await?;
+            if !devices::remove(&state.db, device.id).await? {
+                return Err(invalid(format!(
+                    "{} is still registered. Revoke it first with: device revoke {}",
+                    device.mac, device.mac
+                )));
+            }
+            say!(
+                "{} is removed, with its check-in history. Register it again to bring it back.",
                 device.mac
             );
         }

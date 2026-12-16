@@ -20,6 +20,7 @@ server is this folder.
 | "No Wi-Fi" | Three failed joins in a row: wrong password, a 5 GHz-only network, or out of range | The device's log, "disconnected, reason" (below) |
 | "Please charge me" | Battery under 3.35 V. It stops checking in until OK is pressed | Plug it in, press OK |
 | `/admin` says "never" for a device | It is registered but has not been turned on, or cannot reach the server | The four rows above |
+| `/admin` says "revoked" where the shop should be | That unit's token was stopped on purpose, with `device revoke` or `device swap`. It is a unit, not a shop | `device register` brings it back. `device remove` takes it off the list |
 | `fly ssh console` says the machine is stopped | On Fly's free trial the machine stops 5 minutes after each start | `curl https://pulseboard-server.fly.dev/healthz`, then run it again |
 | `/admin` asks you to sign in again | A sign-in lasts a week, and changing the admin token ends every sign-in | Sign in with the token |
 | "Hello, \<store\>" does not come back | It shows once, on the first power-on after registering | Register the device again to see it again |
@@ -132,7 +133,7 @@ With `cargo`, put the command after `--`. On Fly, run it with
 | Command | Shows |
 |---|---|
 | `status` | Every device: last check-in, battery, current screen, firmware, and whether the data is example data |
-| `device list` | Every device, `registered` or `revoked`, and its shop |
+| `device list` | Every device, `registered` or `revoked`, and its shop. A unit is listed once |
 | `shop list` | Every shop with its time zone, currency and device count |
 | `settings-link <shop>` | A link to the shop's settings page, where quiet hours are turned off |
 | `render-previews --shop <shop> --out <folder>` | The shop's screens as PNGs, exactly as its device would get them |

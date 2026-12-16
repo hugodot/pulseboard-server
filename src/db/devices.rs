@@ -153,8 +153,7 @@ pub async fn by_id(pool: &SqlitePool, id: i64) -> Result<Option<Device>> {
     Ok(row.as_ref().map(from_row))
 }
 
-// Find a device by its ID (MAC). If a MAC has several records, the newest
-// one that still works wins.
+// Find a device by its ID (MAC). A unit has one record.
 pub async fn find(pool: &SqlitePool, ident: &str) -> Result<Device> {
     let mac = normalize_mac(ident.trim())?;
     let row = sqlx::query("SELECT * FROM devices WHERE mac = ? ORDER BY (state = 'revoked'), id DESC LIMIT 1")
@@ -187,19 +186,21 @@ pub struct NewDevice {
 // Register a device with a shop: make its record and its token. This is
 // the only way a device gets a token.
 //
-// Registering a device again gives it a new token and revokes the old
-// record, which is what re-provisioning a unit needs.
+// A unit has one record. Registering it again, which is what
+// re-provisioning a unit needs, makes a new record with a new token. The
+// new record takes over the old one's check-in history, and the old one is
+// deleted, so its token stops working and the unit is still listed once.
 pub async fn register(pool: &SqlitePool, mac: &str, shop_id: i64) -> Result<NewDevice> {
     let mac = normalize_mac(mac)?;
     let token = token::generate();
     let token_hash = token::hash(&token);
     let mut tx = pool.begin().await?;
-    let revoked = sqlx::query("UPDATE devices SET state = 'revoked' WHERE mac = ? AND state != 'revoked'")
+    // Did it have a token that worked until now?
+    let (working,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM devices WHERE mac = ? AND state != 'revoked'")
         .bind(&mac)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-    sqlx::query(
+        .fetch_one(&mut *tx)
+        .await?;
+    let id = sqlx::query(
         "INSERT INTO devices (mac, token_hash, shop_id, state, created_at)
          VALUES (?, ?, ?, 'paired', ?)",
     )
@@ -208,15 +209,25 @@ pub async fn register(pool: &SqlitePool, mac: &str, shop_id: i64) -> Result<NewD
     .bind(shop_id)
     .bind(ts(Utc::now()))
     .execute(&mut *tx)
-    .await?;
+    .await?
+    .last_insert_rowid();
+    sqlx::query("UPDATE device_telemetry SET device_id = ? WHERE device_id IN (SELECT id FROM devices WHERE mac = ? AND id != ?)")
+        .bind(id)
+        .bind(&mac)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM devices WHERE mac = ? AND id != ?")
+        .bind(&mac)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
-    let device = by_token_hash(pool, &token_hash)
-        .await?
-        .expect("just inserted");
+    let device = by_id(pool, id).await?.expect("just inserted");
     Ok(NewDevice {
         device,
         token,
-        replaced: revoked > 0,
+        replaced: working > 0,
     })
 }
 
@@ -258,6 +269,16 @@ pub async fn revoke(pool: &SqlitePool, device_id: i64) -> Result<()> {
         .execute(pool)
         .await?;
     Ok(())
+}
+
+// Forget a revoked unit: its record and its check-in history. A unit that
+// is still registered is left alone. Returns whether one was removed.
+pub async fn remove(pool: &SqlitePool, device_id: i64) -> Result<bool> {
+    let done = sqlx::query("DELETE FROM devices WHERE id = ? AND state = 'revoked'")
+        .bind(device_id)
+        .execute(pool)
+        .await?;
+    Ok(done.rows_affected() > 0)
 }
 
 // Turn the firmware rollout on or off for one device.
@@ -422,18 +443,75 @@ mod tests {
             .await
             .unwrap();
         let first = register(&pool, "AA:BB:CC:DD:EE:03", a.id).await.unwrap();
+        let sent = Sent {
+            screen: "late_orders",
+            screen_pos: 0,
+            batch_count: 1,
+            greeted: true,
+        };
+        let at = db::parse_ts("2026-12-09T19:30:00Z").unwrap();
+        check_in(&pool, first.device.id, &Telemetry::default(), &sent, at)
+            .await
+            .unwrap();
+
         let second = register(&pool, "AA:BB:CC:DD:EE:03", b.id).await.unwrap();
         assert!(second.replaced);
         assert_ne!(first.token, second.token);
-        assert_eq!(
-            by_id(&pool, first.device.id).await.unwrap().unwrap().state,
-            DeviceState::Revoked
+        // The old record is gone, and its token with it.
+        assert!(by_id(&pool, first.device.id).await.unwrap().is_none());
+        assert!(
+            by_token_hash(&pool, &token::hash(&first.token))
+                .await
+                .unwrap()
+                .is_none()
         );
-        // The ID now names the record that works.
+        // The unit is listed once, under the record that works, and keeps
+        // its check-in history. It starts afresh otherwise.
         let found = find(&pool, "AA:BB:CC:DD:EE:03").await.unwrap();
         assert_eq!((found.id, found.shop_id), (second.device.id, Some(b.id)));
-        assert_eq!(list(&pool).await.unwrap().len(), 2);
+        assert_eq!((found.greeted, found.last_seen_at), (false, None));
+        assert_eq!(list(&pool).await.unwrap().len(), 1);
+        assert_eq!(check_in_count(&pool, second.device.id).await.unwrap(), 1);
         assert!(register(&pool, "not a device", a.id).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_revoked_unit_comes_back_or_is_removed() {
+        let pool = db::open(":memory:").await.unwrap();
+        let shop = shops::add(&pool, "a.myshopify.com", "A", "UTC", "USD")
+            .await
+            .unwrap();
+        let unit = register(&pool, "AA:BB:CC:DD:EE:05", shop.id)
+            .await
+            .unwrap()
+            .device;
+        // A unit that is still registered cannot be removed.
+        assert!(!remove(&pool, unit.id).await.unwrap());
+        assert_eq!(list(&pool).await.unwrap().len(), 1);
+
+        // Registering a revoked unit again replaces nothing that worked,
+        // and still leaves one record.
+        revoke(&pool, unit.id).await.unwrap();
+        let back = register(&pool, "AA:BB:CC:DD:EE:05", shop.id).await.unwrap();
+        assert!(!back.replaced);
+        assert_eq!(back.device.state, DeviceState::Registered);
+        assert_eq!(list(&pool).await.unwrap().len(), 1);
+
+        // Revoked for good: the record and its history go.
+        let sent = Sent {
+            screen: "late_orders",
+            screen_pos: 0,
+            batch_count: 1,
+            greeted: true,
+        };
+        let at = db::parse_ts("2026-12-09T19:30:00Z").unwrap();
+        check_in(&pool, back.device.id, &Telemetry::default(), &sent, at)
+            .await
+            .unwrap();
+        revoke(&pool, back.device.id).await.unwrap();
+        assert!(remove(&pool, back.device.id).await.unwrap());
+        assert!(list(&pool).await.unwrap().is_empty());
+        assert_eq!(check_in_count(&pool, back.device.id).await.unwrap(), 0);
     }
 
     #[tokio::test]

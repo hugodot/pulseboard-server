@@ -993,6 +993,15 @@ async fn the_bench_tool_registers_a_device_with_a_business() {
     assert_eq!(again["replaced"], true);
     let new_token = again["device_token"].as_str().unwrap().to_string();
     assert_ne!(new_token, token);
+    // The unit is still listed once, with the check-ins it made before.
+    let listed = devices::list(&server.state.db).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert!(
+        devices::check_in_count(&server.state.db, listed[0].id)
+            .await
+            .unwrap()
+            > 0
+    );
     assert_eq!(
         server.wake(&token, "timer", None, "0.4.0").await.status(),
         401
@@ -1022,7 +1031,7 @@ async fn the_bench_tool_registers_a_device_with_a_business() {
     .unwrap();
     assert_eq!(bad.status(), 400);
     assert!(bad.text().await.unwrap().contains("not a device ID"));
-    assert_eq!(devices::list(&server.state.db).await.unwrap().len(), 2);
+    assert_eq!(devices::list(&server.state.db).await.unwrap().len(), 1);
 
     // With no admin token set, the address does not exist.
     let mut config = Config::for_tests();
@@ -1712,6 +1721,34 @@ async fn the_admin_commands_cover_a_units_whole_life() {
     assert!(
         !out.contains("registered before"),
         "a revoked record is not replaced: {out}"
+    );
+    let out = run(&["device", "list"]).await.unwrap();
+    assert_eq!(
+        out.matches("AA:BB:CC:DD:EE:01").count(),
+        1,
+        "a unit is listed once: {out}"
+    );
+    assert!(!out.contains("revoked"), "{out}");
+
+    // A revoked unit can be taken off the list. A registered one cannot.
+    assert!(
+        run(&["device", "remove", "AA:BB:CC:DD:EE:01"])
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("still registered")
+    );
+    run(&["device", "revoke", "AA:BB:CC:DD:EE:01"])
+        .await
+        .unwrap();
+    let out = run(&["device", "remove", "aa-bb-cc-dd-ee-01"])
+        .await
+        .unwrap();
+    assert!(out.contains("AA:BB:CC:DD:EE:01 is removed"), "{out}");
+    let out = run(&["device", "list"]).await.unwrap();
+    assert!(
+        !out.contains("AA:BB:CC:DD:EE:01") && out.contains("AA:BB:CC:DD:EE:02  registered"),
+        "{out}"
     );
     let help = run(&["help"]).await.unwrap();
     assert!(

@@ -97,7 +97,10 @@ The new unit takes over where the old one was. The old one stops working.
 To send a unit to a different shop, `pulseboardserver device assign <device
 ID> <shop domain>` moves it and keeps its token: nothing to do at the bench.
 `device revoke <device ID>` stops a lost unit. It then shows "Needs our
-help" and can only come back by being registered again.
+help" and can only come back by being registered again. It stays on
+`/admin`, marked "revoked", until it is registered again or taken off the
+list with `device remove <device ID>`, which also deletes its check-in
+history.
 
 ## The owner's side
 

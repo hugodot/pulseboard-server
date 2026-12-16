@@ -42,7 +42,7 @@ There are two ways to register. Both need the shop to exist first
 
 The server keeps only a hash of the token. It cannot show it again.
 Registering a device a second time gives it a new token and stops the old
-one working.
+one working. The unit is still listed once, and keeps its check-in history.
 
 ## Try it on a NOTE 4
 
@@ -114,6 +114,7 @@ pulseboardserver device list
 pulseboardserver device assign <device> <shop domain>
 pulseboardserver device swap <old device> <new device>
 pulseboardserver device revoke <device>
+pulseboardserver device remove <device>
 pulseboardserver device rollout <device> on|off
 pulseboardserver settings-link <shop domain> [--revoke]
 pulseboardserver status
