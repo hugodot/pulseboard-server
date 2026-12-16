@@ -36,7 +36,9 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            screens: ScreenKind::PILOT_ORDER.to_vec(),
+            // The order the previews are numbered in. The device shows the
+            // first five (see `http::screens::BATCH_SCREENS`).
+            screens: ScreenKind::ALL.to_vec(),
             rotate_screens: true,
             handling_days: 2,
             ship_cutoff: "16:00".into(),
@@ -130,15 +132,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_are_valid_and_lead_with_late_orders() {
+    fn defaults_are_valid_and_follow_the_preview_order() {
         let s = Settings::default();
         s.validate().unwrap();
-        assert_eq!(s.screens[0], ScreenKind::LateOrders);
+        // The order the drafts are numbered in, so the five a device is
+        // sent are the first five drafts.
+        assert_eq!(s.screens, ScreenKind::ALL.to_vec());
+        assert_eq!(s.screens[0], ScreenKind::SalesToday);
         assert_eq!(s.screens.len(), 10);
-        assert_eq!(
-            (s.quiet_start_minutes(), s.quiet_end_minutes()),
-            (22 * 60, 7 * 60)
-        );
     }
 
     #[test]

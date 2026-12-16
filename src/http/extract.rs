@@ -46,9 +46,10 @@ pub struct DeviceHeaders {
     pub if_none_match: Option<String>,
     // `X-Max-Screens`: the most screens the device can keep at once.
     pub max_screens: Option<u32>,
-    // `X-Screens-Shown`: how many screens of the batch it holds it is done
-    // with. The next batch starts with the one after those.
-    pub screens_shown: Option<u32>,
+    // `X-Screen-Index`: which of the screens it holds is on the panel now,
+    // counting from 0. The device keeps its own place; we only record it.
+    // (Firmware 0.5.0 sends `X-Screens-Shown` instead. It is ignored.)
+    pub screen_index: Option<u32>,
     pub telemetry: Telemetry,
 }
 
@@ -75,7 +76,7 @@ impl<S: Send + Sync> FromRequestParts<S> for DeviceHeaders {
             wake: WakeReason::parse(get("x-wake-reason")),
             if_none_match: get("if-none-match").map(str::to_string),
             max_screens: get("x-max-screens").and_then(|v| v.parse().ok()),
-            screens_shown: get("x-screens-shown").and_then(|v| v.parse().ok()),
+            screen_index: get("x-screen-index").and_then(|v| v.parse().ok()),
             telemetry: Telemetry {
                 firmware: get("x-firmware-version").map(short),
                 battery_mv: get("x-battery-mv").and_then(|v| v.parse().ok()),

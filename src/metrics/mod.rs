@@ -68,21 +68,6 @@ impl ScreenKind {
         ScreenKind::Topics,
     ];
 
-    // What a new shop sees, in order. The three an owner can't get from
-    // their phone come first.
-    pub const PILOT_ORDER: [ScreenKind; 10] = [
-        ScreenKind::LateOrders,
-        ScreenKind::WhereIsIt,
-        ScreenKind::Response,
-        ScreenKind::SalesToday,
-        ScreenKind::Refunds,
-        ScreenKind::ThisWeek,
-        ScreenKind::BestSellers,
-        ScreenKind::Customers,
-        ScreenKind::Satisfaction,
-        ScreenKind::Topics,
-    ];
-
     // The name used in settings, snapshots and file names: `late_orders`.
     pub fn key(self) -> &'static str {
         match self {
@@ -279,18 +264,10 @@ mod tests {
     }
 
     #[test]
-    fn pilot_order_leads_with_the_three_problem_screens() {
-        assert_eq!(
-            &ScreenKind::PILOT_ORDER[..3],
-            &[
-                ScreenKind::LateOrders,
-                ScreenKind::WhereIsIt,
-                ScreenKind::Response
-            ]
-        );
-        let mut sorted = ScreenKind::PILOT_ORDER.to_vec();
-        sorted.sort_by_key(|k| k.number());
-        assert_eq!(sorted, ScreenKind::ALL.to_vec());
+    fn the_screens_are_numbered_in_order() {
+        for (i, kind) in ScreenKind::ALL.iter().enumerate() {
+            assert_eq!(kind.number(), i + 1);
+        }
     }
 
     #[test]

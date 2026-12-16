@@ -71,7 +71,7 @@ async fn render(state: &AppState, shop: &Shop, link: &str, settings: &Settings, 
 
     // Screens: chosen ones first in their order, then the rest.
     let available = show::available(state, shop, settings).await?;
-    b += "<h2>Screens</h2><p class=\"soft\">Tick the screens you want and put them in order. The DOWN button on the device steps through them.</p><ol class=\"screens\" id=\"screens\">";
+    b += "<h2>Screens</h2><p class=\"soft\">Tick the screens you want and put them in order. The device shows the first five. Its side buttons step through them: the bottom one forwards, the top one back.</p><ol class=\"screens\" id=\"screens\">";
     let rest = ScreenKind::ALL
         .into_iter()
         .filter(|k| !settings.screens.contains(k));

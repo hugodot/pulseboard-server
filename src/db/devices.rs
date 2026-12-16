@@ -60,26 +60,30 @@ pub struct Device {
     pub token_hash: String,
     pub shop_id: Option<i64>,
     pub state: DeviceState,
-    // The place in the shop's list of the first screen it was last sent.
+    // Which of the screens it holds was on its panel when it last checked
+    // in, counting from 0. (For firmware before 0.5.0, which holds one: its
+    // place in the shop's list.)
     pub screen_pos: i64,
     // How many screens it was last sent in one go.
     pub batch_count: i64,
     pub greeted: bool,
     pub ota_rollout: bool,
-    // The first screen it was last sent.
+    // The screen that was on its panel when it last checked in.
     pub current_screen: Option<String>,
     pub last_seen_at: Option<DateTime<Utc>>,
     pub last: Telemetry,
 }
 
 impl Device {
-    // What it was last sent, for the admin page and `status`: `late_orders`,
-    // or `late_orders +4` when that was the first of five.
+    // What it was showing when it last checked in, for the admin page and
+    // `status`: `late_orders`, or `late_orders (2 of 5)` when it holds five.
+    // A device steps through its screens by itself between check-ins, so
+    // this is where it was, not where it is.
     pub fn showing(&self) -> String {
         match (&self.current_screen, self.batch_count) {
             (None, _) => "-".to_string(),
-            (Some(first), more) if more > 1 => format!("{first} +{}", more - 1),
-            (Some(first), _) => first.clone(),
+            (Some(screen), held) if held > 1 => format!("{screen} ({} of {held})", self.screen_pos + 1),
+            (Some(screen), _) => screen.clone(),
         }
     }
 }
@@ -266,12 +270,12 @@ pub async fn set_rollout(pool: &SqlitePool, device_id: i64, on: bool) -> Result<
     Ok(())
 }
 
-// What a device was sent at one check-in.
+// What is known about a device's screens at one check-in.
 #[derive(Clone, Copy, Debug)]
 pub struct Sent<'a> {
-    // The first screen of the batch.
+    // The screen on its panel.
     pub screen: &'a str,
-    // Its place in the shop's list.
+    // Its place among the screens the device holds.
     pub screen_pos: i64,
     // How many screens the batch held.
     pub batch_count: i64,
@@ -474,7 +478,7 @@ mod tests {
             ),
             (2, 5, true, Some(at))
         );
-        assert_eq!(dev.showing(), "late_orders +4");
+        assert_eq!(dev.showing(), "late_orders (3 of 5)");
         assert_eq!(check_in_count(&pool, dev.id).await.unwrap(), 2);
     }
 }

@@ -73,23 +73,48 @@ pub fn refresh_seconds(shop: Option<(&Settings, Tz)>, now: DateTime<Utc>, defaul
     }
 }
 
-// How many screens to send in one batch, and how long each stays up.
-// `wanted` is the most to send, `each_seconds` the usual time per screen.
+// What to tell a device about a batch of screens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BatchPlan {
+    // How many screens to send.
+    pub count: usize,
+    // `X-Refresh-Seconds`: how long each stays up.
+    pub each_seconds: u32,
+    // `X-Batch-Seconds`: how old the batch may get before the device
+    // fetches again for fresh numbers.
+    pub batch_seconds: u32,
+}
+
+// Plans a batch. `wanted` is the most screens to send, `each_seconds` the
+// usual time per screen and `fresh_seconds` the usual age at which the
+// device fetches again.
 //
-// In quiet hours: one screen, until they end. A batch that would run into
-// quiet hours is cut short, so the device asks again as they begin and is
-// then told to sleep until morning.
-pub fn batch_plan(settings: &Settings, tz: Tz, now: DateTime<Utc>, each_seconds: u32, wanted: usize) -> (usize, u32) {
+// In quiet hours: one screen, until they end. When quiet hours are near,
+// the batch's age is cut to the time left before they begin, so the device
+// asks again as they begin and is then told to sleep until morning.
+pub fn batch_plan(settings: &Settings, tz: Tz, now: DateTime<Utc>, each_seconds: u32, fresh_seconds: u32, wanted: usize) -> BatchPlan {
     let each = each_seconds.clamp(MIN_SECONDS, MAX_SECONDS);
-    let wanted = wanted.max(1);
+    let fresh = fresh_seconds.clamp(MIN_SECONDS, MAX_SECONDS);
+    let count = wanted.max(1);
     match quiet(settings, tz, now) {
-        Quiet::Off => (wanted, each),
-        Quiet::Now { ends_in } => (1, (ends_in as u32).clamp(MIN_SECONDS, MAX_SECONDS)),
-        Quiet::Later { starts_in } => {
-            // Enough screens to reach the start of quiet hours, and no more.
-            let fit = (starts_in as u64).div_ceil(each as u64).max(1);
-            (wanted.min(fit as usize), each)
+        Quiet::Off => BatchPlan {
+            count,
+            each_seconds: each,
+            batch_seconds: fresh,
+        },
+        Quiet::Now { ends_in } => {
+            let until_morning = (ends_in as u32).clamp(MIN_SECONDS, MAX_SECONDS);
+            BatchPlan {
+                count: 1,
+                each_seconds: until_morning,
+                batch_seconds: until_morning,
+            }
         }
+        Quiet::Later { starts_in } => BatchPlan {
+            count,
+            each_seconds: each,
+            batch_seconds: fresh.min((starts_in as u32).max(MIN_SECONDS)),
+        },
     }
 }
 
@@ -108,50 +133,39 @@ mod tests {
     #[test]
     fn a_batch_is_five_by_day_and_one_at_night() {
         let s = Settings::default();
-        // 14:30 in New York: five screens, ten minutes each.
-        assert_eq!(
-            batch_plan(&s, NY, at("2026-12-09T19:30:00Z"), 600, 5),
-            (5, 600)
-        );
-        // A shop with three screens sends three; one is never rounded to none.
-        assert_eq!(
-            batch_plan(&s, NY, at("2026-12-09T19:30:00Z"), 600, 3),
-            (3, 600)
-        );
-        assert_eq!(
-            batch_plan(&s, NY, at("2026-12-09T19:30:00Z"), 600, 0),
-            (1, 600)
-        );
+        let plan = |settings: &Settings, when: &str, wanted: usize| batch_plan(settings, NY, at(when), 600, 3000, wanted);
+        let day = |count: usize, batch_seconds: u32| BatchPlan {
+            count,
+            each_seconds: 600,
+            batch_seconds,
+        };
+        // 14:30 in New York: five screens, ten minutes each, fresh for fifty.
+        assert_eq!(plan(&s, "2026-12-09T19:30:00Z", 5), day(5, 3000));
+        // A shop with three screens sends three; none is rounded up to one.
+        assert_eq!(plan(&s, "2026-12-09T19:30:00Z", 3), day(3, 3000));
+        assert_eq!(plan(&s, "2026-12-09T19:30:00Z", 0), day(1, 3000));
         // 23:00: one screen, kept until 07:00.
         assert_eq!(
-            batch_plan(&s, NY, at("2026-12-10T04:00:00Z"), 600, 5),
-            (1, 8 * 3600)
+            plan(&s, "2026-12-10T04:00:00Z", 5),
+            BatchPlan {
+                count: 1,
+                each_seconds: 8 * 3600,
+                batch_seconds: 8 * 3600
+            }
         );
-        // 21:35: quiet hours begin in 25 minutes. Three screens cover that,
-        // so the device asks again at 22:05 and is then told to sleep.
-        assert_eq!(
-            batch_plan(&s, NY, at("2026-12-10T02:35:00Z"), 600, 5),
-            (3, 600)
-        );
-        // 21:59:30: one screen, and it asks again just after 22:00.
-        assert_eq!(
-            batch_plan(&s, NY, at("2026-12-10T02:59:30Z"), 600, 5),
-            (1, 600)
-        );
-        // 07:00 sharp: a full batch again.
-        assert_eq!(
-            batch_plan(&s, NY, at("2026-12-10T12:00:00Z"), 600, 5),
-            (5, 600)
-        );
+        // 21:35: quiet hours begin in 25 minutes. Still five screens, but
+        // they go stale then, so the device asks again as the night begins.
+        assert_eq!(plan(&s, "2026-12-10T02:35:00Z", 5), day(5, 25 * 60));
+        // 21:59:30: never less than a minute.
+        assert_eq!(plan(&s, "2026-12-10T02:59:30Z", 5), day(5, 60));
+        // 07:00 sharp: a full day ahead, so the usual fifty minutes.
+        assert_eq!(plan(&s, "2026-12-10T12:00:00Z", 5), day(5, 3000));
         // No quiet hours: always the full batch.
         let awake = Settings {
             quiet_hours: false,
             ..Settings::default()
         };
-        assert_eq!(
-            batch_plan(&awake, NY, at("2026-12-10T04:00:00Z"), 600, 5),
-            (5, 600)
-        );
+        assert_eq!(plan(&awake, "2026-12-10T04:00:00Z", 5), day(5, 3000));
     }
 
     #[test]

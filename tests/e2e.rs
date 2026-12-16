@@ -72,6 +72,12 @@ impl Server {
         )
         .await
         .unwrap();
+        // The test shop is an existing shop with a list of its own, which it
+        // keeps: Late orders first, not the order a new shop starts with.
+        let shop = shops::require(&state.db, SHOP).await.unwrap();
+        shops::save_settings(&state.db, shop.id, &shop_settings())
+            .await
+            .unwrap();
         refresher::refresh_all(&state).await.unwrap();
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -148,10 +154,21 @@ impl Server {
         request.send().await.unwrap()
     }
 
-    // One request for a batch of screens, as firmware 0.5.0 makes it. `keeps`
-    // is how many screens the device can hold; `shown` how many of the batch
-    // it holds it is done with.
-    async fn fetch(&self, token: &str, reason: &str, etag: Option<&str>, keeps: Option<u32>, shown: Option<u32>) -> reqwest::Response {
+    // One request for the shop's screens, as firmware 0.6.0 makes it. `keeps`
+    // is how many screens the device can hold; `place` which of the screens
+    // it holds is on its panel.
+    async fn fetch(&self, token: &str, reason: &str, etag: Option<&str>, keeps: Option<u32>, place: Option<u32>) -> reqwest::Response {
+        let mut extra = Vec::new();
+        if let Some(place) = place {
+            extra.push(("X-Screen-Index", place.to_string()));
+        }
+        self.fetch_with(token, reason, etag, keeps, "0.6.0", &extra)
+            .await
+    }
+
+    // The same request with any firmware version and extra headers, for
+    // standing in for older firmware.
+    async fn fetch_with(&self, token: &str, reason: &str, etag: Option<&str>, keeps: Option<u32>, firmware: &str, extra: &[(&str, String)]) -> reqwest::Response {
         let mut request = self
             .http
             .get(format!("{}/devices/screens", self.base))
@@ -159,7 +176,7 @@ impl Server {
             .header("Accept", "application/octet-stream")
             .header("User-Agent", "Pulseboard-NOTE4")
             .header("X-Device-Mac", MAC)
-            .header("X-Firmware-Version", "0.5.0")
+            .header("X-Firmware-Version", firmware)
             .header("X-Wake-Reason", reason)
             .header("X-Battery-Mv", "3984")
             .header("X-Battery-Percent", "78")
@@ -171,8 +188,8 @@ impl Server {
         if let Some(keeps) = keeps {
             request = request.header("X-Max-Screens", keeps.to_string());
         }
-        if let Some(shown) = shown {
-            request = request.header("X-Screens-Shown", shown.to_string());
+        for (name, value) in extra {
+            request = request.header(*name, value);
         }
         request.send().await.unwrap()
     }
@@ -204,6 +221,32 @@ impl Server {
         .1
         .into_screen()
         .to_vec()
+    }
+}
+
+// The test shop's own screen list: the three screens an owner cannot get
+// from their phone come first.
+fn shop_screens() -> Vec<ScreenKind> {
+    use ScreenKind::*;
+    vec![
+        LateOrders,
+        WhereIsIt,
+        Response,
+        SalesToday,
+        Refunds,
+        ThisWeek,
+        BestSellers,
+        Customers,
+        Satisfaction,
+        Topics,
+    ]
+}
+
+// The test shop's settings: the defaults, with its own screen list.
+fn shop_settings() -> Settings {
+    Settings {
+        screens: shop_screens(),
+        ..Settings::default()
     }
 }
 
@@ -243,7 +286,7 @@ async fn a_registered_unit_from_first_wake_to_revoked() {
     // move on by themselves have their own test.)
     let steady = Settings {
         rotate_screens: false,
-        ..Settings::default()
+        ..shop_settings()
     };
     shops::save_settings(&server.state.db, shop.id, &steady)
         .await
@@ -414,7 +457,7 @@ async fn the_display_works_through_the_screens_by_itself() {
             .unwrap()
     };
     // A new shop's screens, in order: all ten.
-    let order: Vec<&str> = ScreenKind::PILOT_ORDER.iter().map(|k| k.key()).collect();
+    let order: Vec<&str> = shop_screens().iter().map(|k| k.key()).collect();
     assert_eq!(order.len(), 10);
     assert!(
         Settings::default().rotate_screens,
@@ -538,7 +581,7 @@ async fn the_display_works_through_the_screens_by_itself() {
 }
 
 #[tokio::test]
-async fn a_device_fetches_five_screens_at_once() {
+async fn a_device_holds_the_first_five_screens() {
     use ScreenKind::*;
     let mut config = Config::for_tests();
     config.firmware_dir = firmware_dir("batches");
@@ -547,23 +590,17 @@ async fn a_device_fetches_five_screens_at_once() {
     let server = Server::start(config, true).await;
     let token = server.register_unit().await;
     let shop = server.shop().await;
+    // This shop is a new one: it has the settings a new shop starts with.
+    shops::save_settings(&server.state.db, shop.id, &Settings::default())
+        .await
+        .unwrap();
     let device = || async { devices::find(&server.state.db, MAC).await.unwrap() };
-    // A new shop's ten screens, in order.
-    assert_eq!(
-        ScreenKind::PILOT_ORDER.to_vec(),
-        vec![
-            LateOrders,
-            WhereIsIt,
-            Response,
-            SalesToday,
-            Refunds,
-            ThisWeek,
-            BestSellers,
-            Customers,
-            Satisfaction,
-            Topics
-        ]
-    );
+    // A new shop's list is the ten screens in the order they are numbered,
+    // so the five it is sent are the first five drafts.
+    assert_eq!(Settings::default().screens, ScreenKind::ALL.to_vec());
+    let five = [SalesToday, LateOrders, WhereIsIt, Response, Refunds];
+    assert_eq!(&ScreenKind::ALL[..5], &five);
+    let the_five = server.expected_batch(&five).await;
 
     // First power-on: Hello alone, for a minute.
     let r = server.fetch(&token, "boot", None, Some(8), None).await;
@@ -572,104 +609,126 @@ async fn a_device_fetches_five_screens_at_once() {
     assert_eq!(r.bytes().await.unwrap().len(), 15_000);
     assert_eq!(device().await.showing(), "hello");
 
-    // Then five screens in one answer: 75,000 bytes, ten minutes each. They
-    // start at the first screen, which Hello did not use up.
-    let r = server.fetch(&token, "timer", None, Some(8), Some(1)).await;
+    // Then the five in one answer: 75,000 bytes, ten minutes each, fresh
+    // for fifty, and the timer moves on.
+    let r = server.fetch(&token, "timer", None, Some(8), Some(0)).await;
     assert_eq!(r.status(), 200);
     assert_eq!(header(&r, "content-length"), "75000");
     assert_eq!(header(&r, "content-type"), "application/octet-stream");
     assert_eq!(header(&r, "x-refresh-seconds"), "600");
+    assert_eq!(header(&r, "x-batch-seconds"), "3000");
+    assert_eq!(header(&r, "x-rotate"), "1");
     assert_eq!(header(&r, "x-firmware-url"), "");
-    let first_etag = header(&r, "etag").to_string();
-    let first = r.bytes().await.unwrap().to_vec();
-    assert_eq!(
-        first,
-        server
-            .expected_batch(&[LateOrders, WhereIsIt, Response, SalesToday, Refunds])
-            .await
-    );
-    assert_eq!(device().await.showing(), "late_orders +4");
+    let etag = header(&r, "etag").to_string();
+    assert_eq!(r.bytes().await.unwrap().to_vec(), the_five);
+    assert_eq!(device().await.showing(), "sales_today (1 of 5)");
 
-    // Fifty minutes on, all five shown: the next five.
+    // It is always those five, in that order, wherever the device has got
+    // to and whatever made it ask. The device keeps its own place; the
+    // server records it, so the admin page can say what it shows.
+    for (reason, place, shows) in [
+        ("timer", 4, "refunds (5 of 5)"),
+        ("button_refresh", 2, "where_is_it (3 of 5)"),
+        ("boot", 0, "sales_today (1 of 5)"),
+    ] {
+        let r = server
+            .fetch(&token, reason, None, Some(8), Some(place))
+            .await;
+        assert_eq!(header(&r, "etag"), etag, "{reason}");
+        assert_eq!(r.bytes().await.unwrap().to_vec(), the_five, "{reason}");
+        let now = device().await;
+        assert_eq!(
+            (now.showing().as_str(), now.screen_pos, now.batch_count),
+            (shows, place as i64, 5)
+        );
+    }
+    // A place past the end is recorded as the last screen, not trusted.
+    server.fetch(&token, "timer", None, Some(8), Some(99)).await;
+    assert_eq!(device().await.showing(), "refunds (5 of 5)");
+
+    // A device that already holds them is told so, and sent nothing.
     let r = server
-        .fetch(&token, "timer", Some(&first_etag), Some(8), Some(5))
+        .fetch(&token, "timer", Some(&etag), Some(8), Some(3))
         .await;
-    assert_eq!(r.status(), 200);
-    let second_etag = header(&r, "etag").to_string();
-    assert_ne!(second_etag, first_etag);
+    assert_eq!(r.status(), 304);
     assert_eq!(
-        r.bytes().await.unwrap().to_vec(),
-        server
-            .expected_batch(&[ThisWeek, BestSellers, Customers, Satisfaction, Topics])
-            .await
+        (
+            header(&r, "etag"),
+            header(&r, "x-refresh-seconds"),
+            header(&r, "x-batch-seconds"),
+            header(&r, "x-rotate")
+        ),
+        (etag.as_str(), "600", "3000", "1")
     );
-    assert_eq!(device().await.showing(), "this_week +4");
+    assert!(r.bytes().await.unwrap().is_empty());
+    assert_eq!(device().await.showing(), "response (4 of 5)");
 
-    // And round again to the first five.
+    // Firmware 0.5.0 says how many screens it has shown, and expects the
+    // next five. It gets the same five back, which is how it wraps.
+    let shown = [("X-Screens-Shown", "5".to_string())];
     let r = server
-        .fetch(&token, "timer", Some(&second_etag), Some(8), Some(5))
+        .fetch_with(&token, "timer", None, Some(8), "0.5.0", &shown)
         .await;
-    assert_eq!(header(&r, "etag"), first_etag);
-    assert_eq!(r.bytes().await.unwrap().to_vec(), first);
-
-    // OK on the third of those five (two done with): fresh screens, starting
-    // with the one that is on the panel.
+    assert_eq!(r.bytes().await.unwrap().to_vec(), the_five);
     let r = server
-        .fetch(
-            &token,
-            "button_refresh",
-            Some(&first_etag),
-            Some(8),
-            Some(2),
-        )
+        .fetch_with(&token, "timer", Some(&etag), Some(8), "0.5.0", &shown)
         .await;
-    assert_eq!(
-        r.bytes().await.unwrap().to_vec(),
-        server
-            .expected_batch(&[Response, SalesToday, Refunds, ThisWeek, BestSellers])
-            .await
-    );
-    // DOWN on the last of those: the five after them, wrapping round.
+    assert_eq!(r.status(), 304);
     let r = server
-        .fetch(&token, "button_next", None, Some(8), Some(5))
+        .fetch_with(&token, "button_next", None, Some(8), "0.5.0", &shown)
         .await;
-    let held = header(&r, "etag").to_string();
-    assert_eq!(
-        r.bytes().await.unwrap().to_vec(),
-        server
-            .expected_batch(&[Customers, Satisfaction, Topics, LateOrders, WhereIsIt])
-            .await
-    );
+    assert_eq!(header(&r, "etag"), etag);
+    assert_eq!(device().await.showing(), "sales_today (1 of 5)");
 
-    // Power lost: the device holds nothing and says nothing. Same five again.
-    let r = server.fetch(&token, "boot", None, Some(8), None).await;
-    assert_eq!(header(&r, "etag"), held);
-    // It claims more than it was sent: counted as the whole batch, no more.
-    let r = server.fetch(&token, "timer", None, Some(8), Some(99)).await;
+    // A device that can keep three gets the first three. One that does not
+    // say gets the first one.
+    let r = server.fetch(&token, "timer", None, Some(3), Some(0)).await;
     assert_eq!(
         r.bytes().await.unwrap().to_vec(),
-        server
-            .expected_batch(&[Response, SalesToday, Refunds, ThisWeek, BestSellers])
-            .await
+        server.expected_batch(&five[..3]).await
     );
+    let r = server.fetch(&token, "timer", None, None, Some(0)).await;
+    assert_eq!(
+        r.bytes().await.unwrap().to_vec(),
+        server.expected_batch(&five[..1]).await
+    );
+    assert_eq!(device().await.showing(), "sales_today");
 
-    // A device that can keep three gets three. One that does not say gets one.
-    let r = server.fetch(&token, "timer", None, Some(3), Some(5)).await;
+    // A shop with seven screens in its list: the device gets the first five
+    // of those, in the shop's order. The other two stay in the list.
+    let seven = vec![
+        Topics,
+        Customers,
+        BestSellers,
+        ThisWeek,
+        Refunds,
+        Response,
+        WhereIsIt,
+    ];
+    let chosen = Settings {
+        screens: seven.clone(),
+        ..Settings::default()
+    };
+    shops::save_settings(&server.state.db, shop.id, &chosen)
+        .await
+        .unwrap();
+    let r = server
+        .fetch(&token, "timer", Some(&etag), Some(8), Some(0))
+        .await;
+    assert_eq!(r.status(), 200, "different screens now");
+    assert_eq!(header(&r, "content-length"), "75000");
     assert_eq!(
         r.bytes().await.unwrap().to_vec(),
-        server
-            .expected_batch(&[Customers, Satisfaction, Topics])
+        server.expected_batch(&seven[..5]).await
+    );
+    assert_eq!(
+        shops::settings(&server.state.db, shop.id)
             .await
+            .unwrap()
+            .screens,
+        seven
     );
-    let r = server.fetch(&token, "timer", None, None, Some(3)).await;
-    assert_eq!(
-        r.bytes().await.unwrap().to_vec(),
-        server.expected_batch(&[LateOrders]).await
-    );
-    assert_eq!(device().await.showing(), "late_orders");
-
-    // A shop with three screens: the batch is those three, and it is the
-    // same batch every time, so the device is told it already has it.
+    // A shop with three screens: those three.
     let three = Settings {
         screens: vec![SalesToday, Refunds, Topics],
         ..Settings::default()
@@ -677,18 +736,12 @@ async fn a_device_fetches_five_screens_at_once() {
     shops::save_settings(&server.state.db, shop.id, &three)
         .await
         .unwrap();
-    let r = server.fetch(&token, "timer", None, Some(8), Some(1)).await;
+    let r = server.fetch(&token, "timer", None, Some(8), Some(4)).await;
     assert_eq!(header(&r, "content-length"), "45000");
-    let etag = header(&r, "etag").to_string();
-    let r = server
-        .fetch(&token, "timer", Some(&etag), Some(8), Some(3))
-        .await;
-    assert_eq!(r.status(), 304);
-    assert_eq!(header(&r, "etag"), etag);
-    assert_eq!(header(&r, "x-refresh-seconds"), "600");
-    assert!(r.bytes().await.unwrap().is_empty());
+    assert_eq!(device().await.showing(), "topics (3 of 3)");
 
-    // A shop that keeps one screen up: one screen, and the timer leaves it.
+    // A shop that keeps one screen up still gets its five: the buttons step
+    // through them. The device is told the timer should leave them alone.
     let steady = Settings {
         rotate_screens: false,
         ..Settings::default()
@@ -696,36 +749,29 @@ async fn a_device_fetches_five_screens_at_once() {
     shops::save_settings(&server.state.db, shop.id, &steady)
         .await
         .unwrap();
-    let r = server.fetch(&token, "timer", None, Some(8), Some(3)).await;
-    assert_eq!(header(&r, "content-length"), "15000");
-    let etag = header(&r, "etag").to_string();
-    let now_showing = device().await.showing();
-    let r = server
-        .fetch(&token, "timer", Some(&etag), Some(8), Some(1))
-        .await;
-    assert_eq!(r.status(), 304, "the timer keeps the screen");
-    assert_eq!(device().await.showing(), now_showing);
-    // DOWN moves on by one.
-    let r = server
-        .fetch(&token, "button_next", Some(&etag), Some(8), Some(1))
-        .await;
-    assert_eq!(r.status(), 200);
-    assert_ne!(device().await.showing(), now_showing);
+    let r = server.fetch(&token, "timer", None, Some(8), Some(1)).await;
+    assert_eq!(
+        (header(&r, "content-length"), header(&r, "x-rotate")),
+        ("75000", "0")
+    );
+    assert_eq!(header(&r, "etag"), etag);
 
-    // Quiet hours. At 21:35 they begin in 25 minutes: three screens cover
-    // that. At 22:30: one screen, kept until 07:00.
+    // Quiet hours. At 21:35 they begin in 25 minutes: the five are sent,
+    // but go stale then, so the device asks again as the night begins.
     shops::save_settings(&server.state.db, shop.id, &Settings::default())
         .await
         .unwrap();
     server.clock.set(at("2026-12-10T02:35:00Z"));
-    let r = server.fetch(&token, "timer", None, Some(8), Some(1)).await;
+    let r = server.fetch(&token, "timer", None, Some(8), Some(0)).await;
     assert_eq!(
         (
             header(&r, "content-length"),
-            header(&r, "x-refresh-seconds")
+            header(&r, "x-refresh-seconds"),
+            header(&r, "x-batch-seconds")
         ),
-        ("45000", "600")
+        ("75000", "600", "1500")
     );
+    // At 22:30: one screen, the one the device has up, kept until 07:00.
     server.clock.set(at("2026-12-10T03:30:00Z"));
     let r = server.fetch(&token, "timer", None, Some(8), Some(3)).await;
     assert_eq!(
@@ -735,6 +781,11 @@ async fn a_device_fetches_five_screens_at_once() {
         ),
         ("15000", "30600")
     );
+    assert_eq!(
+        r.bytes().await.unwrap().to_vec(),
+        server.expected_batch(&[Response]).await
+    );
+    assert_eq!(device().await.showing(), "response");
 
     // New firmware is offered on this request too.
     server.clock.set(seed::now(chrono_tz::America::New_York));
@@ -744,9 +795,11 @@ async fn a_device_fetches_five_screens_at_once() {
     )
     .await
     .unwrap();
-    let r = server.fetch(&token, "timer", None, Some(8), Some(1)).await;
+    let r = server.fetch(&token, "timer", None, Some(8), Some(0)).await;
     assert_eq!(header(&r, "x-firmware-url"), "");
-    let r = server.wake(&token, "timer", None, "0.2.0").await;
+    let r = server
+        .fetch_with(&token, "timer", None, Some(8), "0.2.0", &[])
+        .await;
     assert_eq!(
         header(&r, "x-firmware-url"),
         "https://pulseboard.test/firmware/pulseboard-0.3.0.bin"
@@ -1197,7 +1250,7 @@ async fn there_is_no_account_to_connect() {
         show::available(&server.state, &shop, &Settings::default())
             .await
             .unwrap(),
-        ScreenKind::PILOT_ORDER.to_vec()
+        ScreenKind::ALL.to_vec()
     );
     assert_eq!(ScreenKind::from_key("conversion"), None);
 

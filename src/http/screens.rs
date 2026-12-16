@@ -1,13 +1,14 @@
-//! `GET /devices/screens`: a batch of screens in one answer (PROTOCOL.md
+//! `GET /devices/screens`: the shop's screens in one answer (PROTOCOL.md
 //! section 2).
 //!
-//! The device keeps the batch and steps through it by itself, one screen
-//! every ten minutes, with Wi-Fi off. It asks again when the last one has
-//! had its time. So changing screen needs no connection, and the device
-//! connects once in fifty minutes instead of every ten.
+//! The device keeps the screens and steps through them by itself, with Wi-Fi
+//! off: forwards on the timer or DOWN, backwards on UP, wrapping round. It
+//! keeps its own place. It asks again only for fresh numbers, about every
+//! fifty minutes, or when OK is pressed.
 //!
-//! Nothing here waits on an upstream: the numbers come from the last
-//! snapshots, and every screen in a batch is drawn now.
+//! So the answer is always the same screens in the same order: the first
+//! few of the shop's list. Nothing here waits on an upstream: the numbers
+//! come from the last snapshots, and every screen is drawn now.
 
 use axum::body::Body;
 use axum::extract::State;
@@ -19,16 +20,21 @@ use super::screen::{HELLO_SECONDS, who};
 use crate::db::devices::{self, Sent};
 use crate::db::store;
 use crate::error::{AppError, AppResult};
-use crate::metrics::ScreenKind;
 use crate::render::pack::SCREEN_BYTES;
 use crate::render::screens::status;
 use crate::state::AppState;
 use crate::{etag, ota, show, sleep};
 
-// How many screens go in one batch.
+// How many screens a device is sent: the first this many of the shop's list.
+// A placeholder while the product is in development. Hugo will choose the
+// final screens later; until then "the first five" is the whole rule, and
+// this is the one place to change it.
 pub const BATCH_SCREENS: usize = 5;
 // The most we will ever send, whatever a device says it can keep.
 const MOST_SCREENS: usize = 16;
+// How old a device lets its screens get before it fetches fresh ones
+// (`X-Batch-Seconds`): fifty minutes.
+pub const BATCH_FRESH_SECONDS: u32 = 3000;
 
 pub async fn screens(State(state): State<AppState>, headers: DeviceHeaders) -> AppResult<Response> {
     // 1. Authenticate.
@@ -40,11 +46,16 @@ pub async fn screens(State(state): State<AppState>, headers: DeviceHeaders) -> A
         .max_screens
         .unwrap_or(1)
         .clamp(1, MOST_SCREENS as u32) as usize;
+    // Where the device says it is among the screens it holds. Only recorded.
+    let place = headers.screen_index.unwrap_or(0) as usize;
 
     // 2. Pick and draw the screens. Each entry is a screen's name and picture.
-    let mut pos = device.screen_pos;
     let mut greeted = device.greeted;
-    let mut seconds = sleep::refresh_seconds(Some((&settings, shop.timezone)), now, each);
+    let mut plan = sleep::BatchPlan {
+        count: 1,
+        each_seconds: sleep::refresh_seconds(Some((&settings, shop.timezone)), now, each),
+        batch_seconds: BATCH_FRESH_SECONDS,
+    };
     let mut batch: Vec<(String, [u8; SCREEN_BYTES])> = Vec::new();
 
     let list = show::available(&state, &shop, &settings).await?;
@@ -52,40 +63,29 @@ pub async fn screens(State(state): State<AppState>, headers: DeviceHeaders) -> A
     if first_wake {
         // The very first wake after provisioning: say hello, briefly.
         greeted = true;
-        seconds = HELLO_SECONDS;
+        plan.each_seconds = HELLO_SECONDS;
         let hello = status::hello(&shop.name, &show::frame(&state, &shop, now));
         batch.push(("hello".to_string(), hello.into_screen()));
     } else if !list.is_empty() {
-        let len = list.len();
-        pos = pos.rem_euclid(len as i64);
-        // Carry on after the screens the device says it is done with. Only
-        // from the shop's own screens: after "Hello" or "Data delayed" the
-        // screen at the current place has not been seen yet. A shop that
-        // keeps one screen up moves on only when DOWN is pressed.
-        let on_shop_screens = device
-            .current_screen
-            .as_deref()
-            .and_then(ScreenKind::from_key)
-            .is_some();
-        let stays = headers.wake == WakeReason::Timer && !settings.rotate_screens;
-        if on_shop_screens && !stays {
-            let done = headers
-                .screens_shown
-                .unwrap_or(0)
-                .min(device.batch_count.max(0) as u32);
-            pos = (pos + done as i64) % len as i64;
-        }
-
-        let wanted = if settings.rotate_screens {
-            BATCH_SCREENS.min(can_keep).min(len)
+        // Always the first screens of the list, in order. Screens after
+        // them stay in the shop's list but are not sent.
+        let wanted = BATCH_SCREENS.min(can_keep).min(list.len());
+        plan = sleep::batch_plan(
+            &settings,
+            shop.timezone,
+            now,
+            each,
+            BATCH_FRESH_SECONDS,
+            wanted,
+        );
+        // Overnight only one screen is sent: the one the device has up.
+        let first = if plan.count == 1 && wanted > 1 {
+            place.min(wanted - 1)
         } else {
-            1
+            0
         };
-        let (count, per_screen) = sleep::batch_plan(&settings, shop.timezone, now, each, wanted);
-        seconds = per_screen;
-        for step in 0..count {
-            let kind = list[(pos as usize + step) % len];
-            let drawn = match store::snapshot(&state.db, shop.id, kind).await? {
+        for kind in list.iter().skip(first).take(plan.count) {
+            let drawn = match store::snapshot(&state.db, shop.id, *kind).await? {
                 Some(snapshot) => show::draw(&state, &shop, &settings, &snapshot, now),
                 None => (
                     "getting_ready".to_string(),
@@ -97,7 +97,7 @@ pub async fn screens(State(state): State<AppState>, headers: DeviceHeaders) -> A
             if drawn.0 != kind.key() {
                 batch.clear();
                 batch.push((drawn.0, drawn.1.into_screen()));
-                seconds = sleep::refresh_seconds(Some((&settings, shop.timezone)), now, each);
+                plan.each_seconds = sleep::refresh_seconds(Some((&settings, shop.timezone)), now, each);
                 break;
             }
             batch.push((drawn.0, drawn.1.into_screen()));
@@ -114,10 +114,12 @@ pub async fn screens(State(state): State<AppState>, headers: DeviceHeaders) -> A
     }
     let etag = etag::of(&body);
 
-    // 3. Record the check-in. Best effort: a full disk must not blank a panel.
+    // 3. Record the check-in: the screen that is up, by the device's own
+    //    account. Best effort: a full disk must not blank a panel.
+    let place = place.min(batch.len() - 1);
     let sent = Sent {
-        screen: &batch[0].0,
-        screen_pos: pos,
+        screen: &batch[place].0,
+        screen_pos: place as i64,
         batch_count: batch.len() as i64,
         greeted,
     };
@@ -125,7 +127,8 @@ pub async fn screens(State(state): State<AppState>, headers: DeviceHeaders) -> A
         tracing::warn!(mac = %device.mac, %error, "could not record check-in");
     }
 
-    // 4. Answer. The device already holds exactly this batch: 304.
+    // 4. Answer. The device already holds exactly these: 304, and it keeps
+    //    its place.
     let unchanged = etag::matches(headers.if_none_match.as_deref(), &etag);
     let mut response = Response::builder()
         .status(if unchanged {
@@ -134,7 +137,11 @@ pub async fn screens(State(state): State<AppState>, headers: DeviceHeaders) -> A
             StatusCode::OK
         })
         .header(header::ETAG, &etag)
-        .header("x-refresh-seconds", seconds.to_string());
+        .header("x-refresh-seconds", plan.each_seconds.to_string())
+        .header("x-batch-seconds", plan.batch_seconds.to_string())
+        // Whether the timer moves on to the next screen. The device does the
+        // moving, so the shop's choice travels with the screens.
+        .header("x-rotate", if settings.rotate_screens { "1" } else { "0" });
     if let Some(url) = ota::firmware_url(
         &state.config,
         headers.telemetry.firmware.as_deref(),
