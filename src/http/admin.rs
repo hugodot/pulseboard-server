@@ -168,7 +168,7 @@ fn sign_in_html(problem: Option<&str>) -> Html<String> {
         body += &format!("<p class=\"note warn\">{}</p>", escape(text));
     }
     body += "<form method=\"post\" action=\"/admin/login\" id=\"signin\">\
-             <label for=\"token\">Admin token</label>\
+             <label for=\"token\">token</label>\
              <input type=\"password\" id=\"token\" name=\"token\" autocomplete=\"current-password\" autofocus required>\
              <div class=\"save\"><button type=\"submit\">Sign in</button></div></form>";
     html::page("Pulseboard admin", false, &body)
