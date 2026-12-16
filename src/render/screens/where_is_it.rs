@@ -8,7 +8,9 @@ use crate::render::frame::{self, CHART_FLOOR, Frame, Header, LABEL, LEFT, NOTE, 
 const BAR_W: i32 = 21;
 const PLOT_H: f64 = 112.0;
 
-pub fn render(m: &WhereIsIt, f: &Frame, loud: bool) -> Canvas {
+// `over_limit` is the warning to show in place of the subtitle when the
+// shop's limit is passed: "Over your limit of 10".
+pub fn render(m: &WhereIsIt, f: &Frame, over_limit: Option<&str>) -> Canvas {
     let mut c = Canvas::new();
     let day = weekday_short(m.weekday);
     let badge = match m.change() {
@@ -19,10 +21,9 @@ pub fn render(m: &WhereIsIt, f: &Frame, loud: bool) -> Canvas {
         &mut c,
         &Header {
             title: "WHERE IS IT?",
-            subtitle: "Where is my order? tickets today",
+            subtitle: over_limit.unwrap_or("Where is my order? tickets today"),
             number: &m.today.to_string(),
             badge: Some(badge),
-            loud,
         },
     );
 

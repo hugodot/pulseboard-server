@@ -174,30 +174,42 @@ impl ScreenData {
         }
     }
 
-    // Has this screen's number crossed the shop's threshold? Then it gets
-    // the black header: quiet when fine, loud when not.
-    pub fn is_loud(&self, t: &Thresholds) -> bool {
+    // Has this screen's number crossed the shop's limit? Then this is the
+    // warning, in words, that takes the place of the screen's subtitle:
+    // "Over your limit of 10". One short line. `None` when all is well, or
+    // the shop set no limit.
+    pub fn limit_warning(&self, t: &Thresholds) -> Option<String> {
         match self {
-            ScreenData::LateOrders(m) => t.late_orders.is_some_and(|max| m.late > max),
+            ScreenData::LateOrders(m) => t
+                .late_orders
+                .filter(|max| m.late > *max)
+                .map(|max| format!("Over your limit of {max}")),
             ScreenData::Response(m) => match (m.median_first_reply_secs, t.first_reply_minutes) {
-                (Some(secs), Some(max)) => secs > max as i64 * 60,
-                _ => false,
+                (Some(secs), Some(max)) if secs > max as i64 * 60 => Some(format!("Over your goal of {}", format::short_minutes(max))),
+                _ => None,
             },
-            ScreenData::WhereIsIt(m) => t.wismo_today.is_some_and(|max| m.today > max),
+            ScreenData::WhereIsIt(m) => t
+                .wismo_today
+                .filter(|max| m.today > *max)
+                .map(|max| format!("Over your limit of {max} today")),
             ScreenData::Refunds(m) => match (m.rate_percent(), t.refund_rate_percent) {
-                (Some(rate), Some(max)) => rate > max,
-                _ => false,
+                (Some(rate), Some(max)) if rate > max => Some(format!("Over your limit of {}", format::percent1(max))),
+                _ => None,
             },
             ScreenData::Satisfaction(m) => match (m.average(), t.rating_below) {
-                (Some(average), Some(min)) => average < min,
-                _ => false,
+                (Some(average), Some(min)) if average < min => Some(format!("Below your limit of {min:.1}")),
+                _ => None,
             },
-            _ => false,
+            _ => None,
         }
+    }
+
+    pub fn is_over_limit(&self, t: &Thresholds) -> bool {
+        self.limit_warning(t).is_some()
     }
 }
 
-// When a screen turns loud. `None` switches a threshold off.
+// The limits past which a screen warns. `None` switches a limit off.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Thresholds {
@@ -226,7 +238,7 @@ impl Default for Thresholds {
 }
 
 impl Thresholds {
-    // Nothing is ever loud. Used to compare with the designs.
+    // No screen ever warns. Used to compare with the designs.
     pub fn none() -> Self {
         Self {
             late_orders: None,
@@ -271,10 +283,57 @@ mod tests {
     }
 
     #[test]
-    fn the_example_late_orders_are_loud_and_response_is_not() {
+    fn a_screen_over_its_limit_says_so_in_words() {
         let t = Thresholds::default();
-        assert!(ScreenData::example(ScreenKind::LateOrders).is_loud(&t));
-        assert!(!ScreenData::example(ScreenKind::Response).is_loud(&t));
-        assert!(!ScreenData::example(ScreenKind::LateOrders).is_loud(&Thresholds::none()));
+        // The example store has 12 late orders against a limit of 10.
+        let late = ScreenData::example(ScreenKind::LateOrders);
+        assert_eq!(
+            late.limit_warning(&t).as_deref(),
+            Some("Over your limit of 10")
+        );
+        assert!(late.is_over_limit(&t));
+        assert!(!late.is_over_limit(&Thresholds::none()));
+        // Its median first reply, 1h 04m, is inside the 2 hour goal.
+        let response = ScreenData::example(ScreenKind::Response);
+        assert_eq!(response.limit_warning(&t), None);
+        // Tighten every limit until each of the five warns.
+        let strict = Thresholds {
+            late_orders: Some(3),
+            first_reply_minutes: Some(45),
+            wismo_today: Some(5),
+            refund_rate_percent: Some(2.5),
+            rating_below: Some(4.8),
+        };
+        let warning = |kind| ScreenData::example(kind).limit_warning(&strict);
+        assert_eq!(
+            warning(ScreenKind::LateOrders).as_deref(),
+            Some("Over your limit of 3")
+        );
+        assert_eq!(
+            warning(ScreenKind::Response).as_deref(),
+            Some("Over your goal of 45m")
+        );
+        assert_eq!(
+            warning(ScreenKind::WhereIsIt).as_deref(),
+            Some("Over your limit of 5 today")
+        );
+        assert_eq!(
+            warning(ScreenKind::Refunds).as_deref(),
+            Some("Over your limit of 2.5%")
+        );
+        assert_eq!(
+            warning(ScreenKind::Satisfaction).as_deref(),
+            Some("Below your limit of 4.8")
+        );
+        // The other five have no limit to pass.
+        for kind in [
+            ScreenKind::SalesToday,
+            ScreenKind::ThisWeek,
+            ScreenKind::BestSellers,
+            ScreenKind::Customers,
+            ScreenKind::Topics,
+        ] {
+            assert_eq!(warning(kind), None);
+        }
     }
 }

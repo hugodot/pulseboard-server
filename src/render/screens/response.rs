@@ -21,7 +21,9 @@ fn goal(minutes: u32) -> String {
     }
 }
 
-pub fn render(m: &Response, f: &Frame, loud: bool) -> Canvas {
+// `over_limit` is the warning to show in place of the subtitle when the
+// shop's limit is passed: "Over your limit of 10".
+pub fn render(m: &Response, f: &Frame, over_limit: Option<&str>) -> Canvas {
     let mut c = Canvas::new();
     let badge = m.change_secs().map(|secs| {
         let amount = duration(secs.abs());
@@ -35,13 +37,15 @@ pub fn render(m: &Response, f: &Frame, loud: bool) -> Canvas {
         &mut c,
         &Header {
             title: "RESPONSE",
-            subtitle: &format!("First reply time today, goal {}", goal(m.goal_minutes)),
+            subtitle: over_limit.unwrap_or(&format!(
+                "First reply time today, goal {}",
+                goal(m.goal_minutes)
+            )),
             number: &m
                 .median_first_reply_secs
                 .map(duration)
                 .unwrap_or_else(|| "–".into()),
             badge,
-            loud,
         },
     );
 

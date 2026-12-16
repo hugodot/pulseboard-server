@@ -9,13 +9,19 @@
 //! changed to fit the data that exists). Those parts are listed per screen
 //! and left out of the comparison; everything else must still match.
 //!
+//! The header is left out for every design. The designs were drawn with a
+//! white header and a rule under it; since 16 Dec 2026 every screen has a
+//! black band there instead (Hugo: "the black header makes it easier to
+//! read from afar"). The designs were not redrawn, so the top 72 rows are
+//! skipped and the rest of each screen is still checked pixel for pixel.
+//!
 //! To approve new renders after a deliberate change:
 //!
 //!     PULSEBOARD_UPDATE_GOLDEN=1 cargo test --test golden
 
 use pulseboardserver::metrics::{ScreenData, ScreenKind, Thresholds};
 use pulseboardserver::render::canvas::Canvas;
-use pulseboardserver::render::frame::Frame;
+use pulseboardserver::render::frame::{Frame, HEADER_HEIGHT};
 use pulseboardserver::render::pack::{HEIGHT, SCREEN_BYTES, WIDTH};
 use pulseboardserver::render::{png, screens};
 
@@ -25,6 +31,10 @@ const MAX_DIFFERENT_PIXELS: usize = 400;
 
 // `(x, y, width, height)` of a part of a design that no longer applies.
 type Changed = (usize, usize, usize, usize);
+
+// The header band: the top rows of every screen, right across. The designs
+// have the old white header there, so it is never compared with them.
+const HEADER: Changed = (0, 0, WIDTH, HEADER_HEIGHT as usize);
 
 struct Design {
     file: &'static str,
@@ -138,7 +148,7 @@ fn file_name(kind: ScreenKind) -> String {
 fn renders_match_their_designs() {
     let mut failures = Vec::new();
     for design in DESIGNS {
-        // The designs are all quiet, so thresholds are off here.
+        // No screen warns here: the designs show every screen at rest.
         let canvas = screens::render(
             &ScreenData::example(design.kind),
             &Frame::example(),
@@ -146,7 +156,10 @@ fn renders_match_their_designs() {
         );
         let ours = canvas.into_screen();
         let theirs = load("designs", design.file).expect("design PNG");
-        let (count, map) = compare(&ours, &theirs, design.changed);
+        // Everything below the header, less the parts that changed on purpose.
+        let mut left_out = vec![HEADER];
+        left_out.extend_from_slice(design.changed);
+        let (count, map) = compare(&ours, &theirs, &left_out);
         println!("{}: {count} pixels differ", design.file);
         if std::env::var_os("PULSEBOARD_SHOW_DIFFS").is_some() && count > 0 {
             println!("{map}");
@@ -190,6 +203,70 @@ fn all_renders() -> Vec<(String, Canvas)> {
         screens::status::getting_ready(&store),
     ));
     out
+}
+
+// How much of a part of a screen is black, from 0 to 1.
+fn black_share(screen: &[u8; SCREEN_BYTES], (x0, y0, w, h): Changed) -> f64 {
+    let mut black = 0;
+    for y in y0..y0 + h {
+        for x in x0..x0 + w {
+            if !bit(screen, x, y) {
+                black += 1;
+            }
+        }
+    }
+    black as f64 / (w * h) as f64
+}
+
+#[test]
+fn every_screen_has_the_black_header() {
+    let band = HEADER_HEIGHT as usize;
+    for (name, canvas) in all_renders() {
+        let screen = canvas.into_screen();
+        // The band runs edge to edge: both margins are black all the way
+        // down it, where no word or number can be.
+        assert_eq!(
+            black_share(&screen, (0, 0, 14, band)),
+            1.0,
+            "{name}: left edge of the header"
+        );
+        assert_eq!(
+            black_share(&screen, (WIDTH - 12, 0, 12, band)),
+            1.0,
+            "{name}: right edge of the header"
+        );
+        // Its top rows are black right across. So are its bottom rows, except
+        // on Hello, whose band is taller to hold two lines of title: the
+        // shop's name crosses these rows there.
+        assert_eq!(
+            black_share(&screen, (0, 0, WIDTH, 5)),
+            1.0,
+            "{name}: top of the header"
+        );
+        if name != "status_hello" {
+            assert_eq!(
+                black_share(&screen, (0, band - 3, WIDTH, 3)),
+                1.0,
+                "{name}: bottom of the header"
+            );
+        }
+        // It is black with white words on it, not the other way round.
+        let share = black_share(&screen, HEADER);
+        assert!(
+            share > 0.6,
+            "{name}: only {:.0}% of the header is black",
+            share * 100.0
+        );
+        // Under a data screen's band there is a clear white gap, so a dark
+        // panel below never merges with it. (Hello's band is taller.)
+        if !name.starts_with("status_") {
+            assert_eq!(
+                black_share(&screen, (0, band, WIDTH, 8)),
+                0.0,
+                "{name}: gap under the header"
+            );
+        }
+    }
 }
 
 #[test]

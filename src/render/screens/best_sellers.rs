@@ -41,7 +41,6 @@ pub fn render(m: &BestSellers, f: &Frame) -> Canvas {
             subtitle: "Top 5 by units, last 7 days",
             number: &m.units().to_string(),
             badge,
-            loud: false,
         },
     );
 

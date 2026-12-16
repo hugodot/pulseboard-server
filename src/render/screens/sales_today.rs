@@ -31,7 +31,6 @@ pub fn render(m: &SalesToday, f: &Frame) -> Canvas {
             subtitle: &format!("So far today vs last {}", weekday_long(m.weekday)),
             number: &money(m.sales_cents, cur),
             badge,
-            loud: false,
         },
     );
 

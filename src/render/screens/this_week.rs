@@ -20,7 +20,6 @@ pub fn render(m: &ThisWeek, f: &Frame) -> Canvas {
             subtitle: "Sales per day, last 7 days",
             number: &money(m.total_cents(), cur),
             badge,
-            loud: false,
         },
     );
 

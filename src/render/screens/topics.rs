@@ -22,7 +22,6 @@ pub fn render(m: &Topics, f: &Frame) -> Canvas {
             subtitle: "Tickets by topic, last 7 days",
             number: &thousands(m.tickets as i64),
             badge,
-            loud: false,
         },
     );
 

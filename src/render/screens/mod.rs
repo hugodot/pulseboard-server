@@ -17,19 +17,21 @@ use super::canvas::Canvas;
 use super::frame::Frame;
 use crate::metrics::{ScreenData, Thresholds};
 
-// Draw any data screen. `thresholds` decides whether it gets the loud header.
+// Draw any data screen. Every screen has the black header. A screen that is
+// over one of the shop's `thresholds` says so in its subtitle.
 pub fn render(data: &ScreenData, frame: &Frame, thresholds: &Thresholds) -> Canvas {
-    let loud = data.is_loud(thresholds);
+    let warning = data.limit_warning(thresholds);
+    let over_limit = warning.as_deref();
     match data {
         ScreenData::SalesToday(m) => sales_today::render(m, frame),
-        ScreenData::LateOrders(m) => late_orders::render(m, frame, loud),
-        ScreenData::WhereIsIt(m) => where_is_it::render(m, frame, loud),
-        ScreenData::Response(m) => response::render(m, frame, loud),
-        ScreenData::Refunds(m) => refunds::render(m, frame, loud),
+        ScreenData::LateOrders(m) => late_orders::render(m, frame, over_limit),
+        ScreenData::WhereIsIt(m) => where_is_it::render(m, frame, over_limit),
+        ScreenData::Response(m) => response::render(m, frame, over_limit),
+        ScreenData::Refunds(m) => refunds::render(m, frame, over_limit),
         ScreenData::ThisWeek(m) => this_week::render(m, frame),
         ScreenData::BestSellers(m) => best_sellers::render(m, frame),
         ScreenData::Customers(m) => customers::render(m, frame),
-        ScreenData::Satisfaction(m) => satisfaction::render(m, frame, loud),
+        ScreenData::Satisfaction(m) => satisfaction::render(m, frame, over_limit),
         ScreenData::Topics(m) => topics::render(m, frame),
     }
 }
@@ -47,6 +49,41 @@ mod tests {
                 let canvas = render(&data, &Frame::example(), &thresholds);
                 assert_eq!(canvas.layout_problems(), Vec::<String>::new(), "{kind:?}");
             }
+        }
+    }
+
+    // Limits tight enough that each of the five screens that can warn does.
+    fn strict() -> Thresholds {
+        Thresholds {
+            late_orders: Some(3),
+            first_reply_minutes: Some(45),
+            wismo_today: Some(5),
+            refund_rate_percent: Some(2.5),
+            rating_below: Some(4.8),
+        }
+    }
+
+    #[test]
+    fn a_screen_over_its_limit_says_so_and_still_fits() {
+        for kind in ScreenKind::ALL {
+            let data = ScreenData::example(kind);
+            let warned = render(&data, &Frame::example(), &strict());
+            assert_eq!(warned.layout_problems(), Vec::<String>::new(), "{kind:?}");
+            let calm = render(&data, &Frame::example(), &Thresholds::none());
+            // The warning changes the subtitle and nothing else on the screen.
+            let (warned, calm) = (warned.into_screen(), calm.into_screen());
+            let rows = |screen: &[u8], from: usize, to: usize| screen[from * 50..to * 50].to_vec();
+            assert_eq!(warned != calm, data.is_over_limit(&strict()), "{kind:?}");
+            assert_eq!(
+                rows(&warned, 0, 38),
+                rows(&calm, 0, 38),
+                "{kind:?}: title and number"
+            );
+            assert_eq!(
+                rows(&warned, 64, 300),
+                rows(&calm, 64, 300),
+                "{kind:?}: below the header"
+            );
         }
     }
 

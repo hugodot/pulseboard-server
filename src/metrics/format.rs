@@ -55,6 +55,16 @@ pub fn duration(seconds: i64) -> String {
 }
 
 // A percentage with one decimal, dropping a trailing `.0`: `11.5%`, `9%`.
+// A length of time set in minutes, as short as it reads: `2h`, `45m`,
+// `1h 30m`. For a goal or a limit, where "2h 00m" would be fussy.
+pub fn short_minutes(minutes: u32) -> String {
+    match (minutes / 60, minutes % 60) {
+        (0, m) => format!("{m}m"),
+        (h, 0) => format!("{h}h"),
+        (h, m) => format!("{h}h {m:02}m"),
+    }
+}
+
 pub fn percent1(value: f64) -> String {
     let rounded = (value * 10.0).round() / 10.0;
     if (rounded - rounded.round()).abs() < 1e-9 {

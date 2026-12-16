@@ -67,11 +67,13 @@ pub struct Header<'a> {
     pub subtitle: &'a str,
     // The big number, top right.
     pub number: &'a str,
-    // The black tag under the number: an arrow and a few words.
+    // The white tag under the number: an arrow and a few words.
     pub badge: Option<(Trend, String)>,
-    // The number has crossed the shop's threshold: the header turns black.
-    pub loud: bool,
 }
+
+// The header is a black band this tall across the top of every screen, with
+// white words on it. It is what makes a screen readable from across a room.
+pub const HEADER_HEIGHT: i32 = 72;
 
 // Widths of the arrow's rows, top to bottom, for an up arrow.
 const ARROW_ROWS: [i32; 8] = [1, 3, 3, 5, 5, 7, 7, 9];
@@ -93,15 +95,15 @@ fn origin_for_baseline(font: Font, baseline: i32) -> i32 {
     baseline - ink.3
 }
 
+// Every screen gets the same header: the black band, white title, subtitle
+// and big number, and the badge as a white tag with black words.
+//
+// The band used to appear only on a screen that was over its limit. Now a
+// screen over its limit says so in words, in its subtitle (see
+// `ScreenData::limit_warning`).
 pub fn header(c: &mut Canvas, h: &Header) {
-    let (ink, paper) = if h.loud {
-        (WHITE, BLACK)
-    } else {
-        (BLACK, WHITE)
-    };
-    if h.loud {
-        c.fill(Rect::new(0, 0, 400, 72), BLACK);
-    }
+    let (ink, paper) = (WHITE, BLACK);
+    c.fill(Rect::new(0, 0, 400, HEADER_HEIGHT), BLACK);
 
     let title = c.text(LEFT, 10, TITLE, h.title, ink);
     c.text(LEFT, 41, SUBTITLE, h.subtitle, ink);
@@ -125,10 +127,6 @@ pub fn header(c: &mut Canvas, h: &Header) {
         c.fill(Rect::new(box_x, 40, 387 - box_x, 23), ink);
         arrow(c, box_x + 12, 47, *trend, paper);
         c.text(text_x, 43, BADGE, text, paper);
-    }
-
-    if !h.loud {
-        c.fill(Rect::new(LEFT, 69, 373, 3), BLACK);
     }
 }
 

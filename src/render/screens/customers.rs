@@ -28,7 +28,6 @@ pub fn render(m: &Customers, f: &Frame) -> Canvas {
                 .map(percent0)
                 .unwrap_or_else(|| "–".into()),
             badge,
-            loud: false,
         },
     );
 

@@ -5,7 +5,9 @@ use crate::render::canvas::{BLACK, Canvas, WHITE};
 use crate::render::font::Font;
 use crate::render::frame::{self, Frame, Header, LABEL, LEFT, NOTE, PANEL_X, SUBTITLE, Trend};
 
-pub fn render(m: &Satisfaction, f: &Frame, loud: bool) -> Canvas {
+// `over_limit` is the warning to show in place of the subtitle when the
+// shop's limit is passed: "Over your limit of 10".
+pub fn render(m: &Satisfaction, f: &Frame, over_limit: Option<&str>) -> Canvas {
     let mut c = Canvas::new();
     let badge = m.change().map(|d| {
         if d == 0.0 {
@@ -18,13 +20,12 @@ pub fn render(m: &Satisfaction, f: &Frame, loud: bool) -> Canvas {
         &mut c,
         &Header {
             title: "SATISFACTION",
-            subtitle: "Support ratings, last 7 days",
+            subtitle: over_limit.unwrap_or("Support ratings, last 7 days"),
             number: &m
                 .average()
                 .map(|a| format!("{a:.1}/5"))
                 .unwrap_or_else(|| "–".into()),
             badge,
-            loud,
         },
     );
 

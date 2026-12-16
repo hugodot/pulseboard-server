@@ -5,7 +5,9 @@ use crate::metrics::format::{money, percent1};
 use crate::render::canvas::{BLACK, Canvas};
 use crate::render::frame::{self, Frame, Header, LABEL, LEFT, Trend};
 
-pub fn render(m: &Refunds, f: &Frame, loud: bool) -> Canvas {
+// `over_limit` is the warning to show in place of the subtitle when the
+// shop's limit is passed: "Over your limit of 10".
+pub fn render(m: &Refunds, f: &Frame, over_limit: Option<&str>) -> Canvas {
     let mut c = Canvas::new();
     let badge = m.change_points().map(|p| {
         let rounded = (p.abs() * 10.0).round() / 10.0;
@@ -19,10 +21,9 @@ pub fn render(m: &Refunds, f: &Frame, loud: bool) -> Canvas {
         &mut c,
         &Header {
             title: "REFUNDS",
-            subtitle: "Orders refunded, last 7 days",
+            subtitle: over_limit.unwrap_or("Orders refunded, last 7 days"),
             number: &m.rate_percent().map(percent1).unwrap_or_else(|| "–".into()),
             badge,
-            loud,
         },
     );
 

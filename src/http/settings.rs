@@ -149,7 +149,7 @@ async fn render(state: &AppState, shop: &Shop, link: &str, settings: &Settings, 
     );
 
     let t = &settings.thresholds;
-    b += "<h2>When a screen should shout</h2><p class=\"soft\">A screen past its limit turns its header black. Leave a box empty for no limit.</p>";
+    b += "<h2>When a screen should warn you</h2><p class=\"soft\">A screen past its limit says so under its title: \"Over your limit of 10\". Leave a box empty for no limit.</p>";
     for (name, label, value) in [
         (
             "late_orders",

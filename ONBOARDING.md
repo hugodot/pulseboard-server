@@ -118,7 +118,7 @@ On that page the owner can:
 - set their handling time (after how many days a paid order counts as late)
 - tick the Gorgias tags their team uses for "where is my order?" tickets
 - set quiet hours, when the screen stops updating overnight
-- set the limits past which a screen turns its header black
+- set the limits past which a screen warns ("Over your limit of 10")
 - see each screen as it looks right now
 
 A change shows on the device at its next update, within about ten minutes.

@@ -210,9 +210,11 @@ Rules that hold on every screen:
   the screen was drawn.
 - **The footer names the store**, so a box in the wrong shop is obvious.
   Example data says EXAMPLE DATA instead.
-- **Quiet when fine, loud when not.** A screen past the shop's limit (more
-  than 10 late orders, a first reply slower than 2 hours) turns its header
-  black.
+- **Every screen has a black header**: a black band across the top with the
+  title and the big number in white, so it reads from across a room.
+- **A screen past the shop's limit says so in words.** With more than 10
+  late orders, or a first reply slower than 2 hours, the line under the
+  title becomes "Over your limit of 10" or "Over your goal of 2h".
 
 The server also sends a few screens of its own: **Hello, \<store\>** on a
 unit's first wake, **Data delayed** when the numbers are more than 3 hours
