@@ -1,11 +1,12 @@
 # Pulseboard server
 
-The server behind the Pulseboard desk display. A device wakes about every ten
-minutes and asks for one finished picture. The server works out the shop's
-numbers, draws the screen, and hands over 15,000 bytes.
+The server behind the Pulseboard desk display. About every fifty minutes a
+device asks for its next five finished pictures. The server works out the
+shop's numbers, draws the screens, and hands over 15,000 bytes each. The
+device then shows them one by one, ten minutes each, without connecting.
 
 ```
-device ──GET /devices/screen──▶ server ──▶ snapshot of the shop's numbers ──▶ draw ──▶ 15,000 bytes
+device ──GET /devices/screens──▶ server ──▶ snapshot of the shop's numbers ──▶ draw ──▶ 5 × 15,000 bytes
                                   ▲
                    the warehouse ── checked in the background
 ```
@@ -165,15 +166,20 @@ A new shop sees Late orders, Where is it? and Response first: the three an
 owner cannot get from their phone. Each shop can choose and reorder its
 screens.
 
-**The display works through the list by itself.** At every timed update,
-about every ten minutes, it moves on to the next screen, and after the last
-it starts again. DOWN skips ahead; OK refreshes the screen that is up. A
-shop can switch this off on its settings page, and then one screen stays up
-until DOWN is pressed, redrawn only when its numbers change.
+**The display works through the list by itself.** It shows each screen for
+ten minutes and then the next, and after the last it starts again. A shop
+can switch this off on its settings page, and then one screen stays up until
+DOWN is pressed.
 
-Moving on means a new picture every ten minutes, so the panel redraws each
-time. That uses more battery than leaving it alone. How much has not been
-measured.
+**The device fetches five screens at a time** and keeps them, so moving on
+needs no connection: the next screen is already there. It is on Wi-Fi once
+in fifty minutes, for the next five. DOWN shows the next screen at once. OK
+fetches fresh numbers, starting with the screen that is up.
+
+The price is age. Every screen in a batch is drawn when the batch is made,
+so the fifth is up to fifty minutes old when it shows. Each screen's footer
+says when its numbers are from. A device on firmware before 0.5.0 still
+fetches one screen at a time, every ten minutes.
 
 | # | Screen | Shows | Rule |
 |---|---|---|---|
@@ -240,7 +246,8 @@ reads a snapshot and draws. It never waits on anything outside.
 | `src/config.rs`, `src/state.rs` | Settings from the environment; what every handler shares |
 | `src/db/` | The SQLite tables: shops, devices, check-ins, snapshots, settings links |
 | `migrations/` | The schema. Add new files; never edit old ones |
-| `src/http/screen.rs` | `GET /devices/screen`: the device's one request |
+| `src/http/screens.rs` | `GET /devices/screens`: the device's one request, a batch of five screens |
+| `src/http/screen.rs` | `GET /devices/screen`: one screen at a time, for firmware before 0.5.0 |
 | `src/registration.rs` | Registering a device with a shop: the one way a device gets a token |
 | `src/http/firmware.rs` | Firmware downloads |
 | `src/http/admin.rs` | `/admin`: one row per device; the open page updates itself every 30 seconds. Signing in and out (`/admin/login`, `/admin/logout`). `POST /admin/devices`: register a device, for the bench tool |

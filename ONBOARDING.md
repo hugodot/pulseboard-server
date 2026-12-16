@@ -154,11 +154,11 @@ Print on one side of an A6 card.
 > - **DOWN:** show the next screen now. Hold for 3 seconds to switch off.
 >   Left alone, it moves to the next screen by itself about every ten
 >   minutes.
-> - **OK:** update now. Hold for 5 seconds to change Wi-Fi.
+> - **OK:** fetch the latest numbers now. Hold for 5 seconds to change Wi-Fi.
 >
 > **"Updated" time:** the bottom right corner shows when the numbers were
-> last worked out. They refresh about every ten minutes during the day, and
-> rest overnight to save the battery.
+> last worked out. Pulseboard fetches fresh numbers about every fifty
+> minutes during the day, and rests overnight to save the battery.
 >
 > **Battery:** a charge lasts about a month. Plug in the USB-C cable when the
 > screen says "Please charge me". It works while charging.

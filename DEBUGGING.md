@@ -9,6 +9,7 @@ server is this folder.
 | You see | Usual cause | Check |
 |---|---|---|
 | The device stopped checking in | **Quiet hours.** A new shop has them on, 22:00 to 07:00 in the shop's own time zone. The server tells the device to sleep until morning | The shop's time zone (`shop list`) against the clock. Fix the zone or turn quiet hours off, then press OK on the device |
+| "Last check-in" is 40 minutes old | Normal on firmware 0.5.0. The device goes online once per batch of five screens, about every 50 minutes, and shows the screens in between from its own flash | The "Screen" column on `/admin` says `late_orders +4` for a batch of five |
 | It checks in only now and then | **A phone hotspot.** A hotspot stops broadcasting when nothing is using it, so a device that slept for ten minutes cannot find it again | Which Wi-Fi the device is on. On a hotspot this is expected: it only checks in while the hotspot is awake |
 | The screen stays the same all day | Screens that move on by themselves are switched off for the shop, or the device is not checking in | The switch under "Screens" on the shop's settings page; "Last check-in" on `/admin` |
 | It checks in but the picture does not change | With rotation off, the same picture means "nothing new": the panel is left alone on purpose. The example data never changes | Not a fault. Press DOWN, or switch rotation on |
@@ -76,7 +77,10 @@ more than one wake-up.
 | `battery 3984 mV (78%)` | Add `, charging` when on USB |
 | `connecting to "<name>"` then `got IP …` | Wi-Fi worked |
 | `disconnected, reason <n>` | Wi-Fi failed. `201` no such network in range; `202` or `15` wrong password; `204` the handshake never started (an iPhone hotspot whose Personal Hotspot screen is not open) |
-| `screen: HTTP 200, result 0, refresh 600 s` | Got a new picture; will sleep 600 seconds. `HTTP 304, result 1` means the same picture as before, nothing redrawn. `result 2` means the token was refused. `result 3` means the request failed |
+| `screen 2 of 5, from flash. Next in 600 s` | Showed the next screen it already holds. No Wi-Fi was used. This is the normal line, four times out of five |
+| `screens: HTTP 200, result 0, 5 screens, 600 s each` | Went online and got a new batch of five; each stays up 600 seconds. `1 screens` is normal for Hello, quiet hours, or a shop that keeps one screen up |
+| `held screen 3 is damaged` | A stored picture failed its check. It asks the server instead |
+| `screen: HTTP 200, result 0, refresh 600 s` | Firmware before 0.5.0 only: got one new picture; will sleep 600 seconds. `HTTP 304, result 1` means the same picture as before, nothing redrawn. `result 2` means the token was refused. `result 3` means the request failed |
 | `not registered: no device token` | Shows "Not registered" |
 | `server rejected this device's token` | Shows "Needs our help", tries again in 6 hours |
 | `failure <n>: <what>` | A failed wake-up. It retries after 1, 2, then 5 minutes. The problem screen appears at the third in a row |
@@ -164,20 +168,26 @@ sqlite3 copy.db "SELECT at, wake_reason, screen FROM device_telemetry ORDER BY a
 rm copy.db
 ```
 
-Times are UTC. A healthy device shows a `timer` row about every ten minutes.
-Only `boot` and `button_…` rows means it has never woken by itself.
+Times are UTC. A check-in is the device going online, which firmware 0.5.0
+does once per batch: a healthy device shows a `timer` row about every fifty
+minutes, not every ten. (Before 0.5.0 it was every ten.) Only `boot` and
+`button_…` rows means it has never woken by itself.
 
 ### Pretending to be a device
 
-On a local server, register a made-up device and ask for its screen:
+On a local server, register a made-up device and ask for its screens:
 
 ```bash
 cargo run -- device register AA:BB:CC:DD:EE:01 <shop domain>      # prints a token
-curl -i -o screen.bin http://127.0.0.1:8080/devices/screen \
+curl -i -o screens.bin http://127.0.0.1:8080/devices/screens \
     -H "Authorization: Bearer <the token>" \
-    -H "X-Device-Mac: AA:BB:CC:DD:EE:01" -H "X-Firmware-Version: 0.4.0" \
-    -H "X-Wake-Reason: timer"
+    -H "X-Device-Mac: AA:BB:CC:DD:EE:01" -H "X-Firmware-Version: 0.5.0" \
+    -H "X-Wake-Reason: timer" -H "X-Max-Screens: 8" -H "X-Screens-Shown: 5"
 ```
+
+`200` with 75,000 bytes is five screens. `X-Screens-Shown` is how many of the
+last batch are done with, so `5` asks for the next five. `/devices/screen`
+(no `s`) is the old request for one screen, which firmware before 0.5.0 uses.
 
 `200` with 15,000 bytes is a screen. `X-Refresh-Seconds` in the reply is how
 long the device would sleep. `401` means the token is not known. Use
@@ -188,8 +198,10 @@ first request to get the Hello screen.
 
 | What | Value |
 |---|---|
-| Normal sleep between check-ins | 600 seconds |
-| The display moves to the next screen | at every timed check-in, unless the shop switched it off |
+| Each screen stays up | 600 seconds |
+| Screens fetched at once | 5 |
+| The device goes online | once per batch: about every 50 minutes |
+| The display moves to the next screen | every 600 seconds by itself, unless the shop switched that off |
 | Quiet hours on a new shop | on, 22:00 to 07:00, shop time |
 | "Hello, \<store\>" stays for | 60 seconds |
 | "Data delayed" replaces the screens after | 3 hours without fresh numbers |
