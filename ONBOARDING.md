@@ -154,10 +154,14 @@ Print on one side of an A6 card.
 > choose the other one.
 >
 > **Buttons**
-> - **DOWN:** show the next screen now. Hold for 3 seconds to switch off.
->   Left alone, it moves to the next screen by itself about every ten
->   minutes.
+> - **Bottom side button:** show the next screen now. After the last one it
+>   starts again with the first. Hold for 3 seconds to switch off.
+> - **Top side button:** go back one screen. It works for a minute after the
+>   screen last changed. If nothing happens, press the bottom button first.
 > - **OK:** fetch the latest numbers now. Hold for 5 seconds to change Wi-Fi.
+>
+> Left alone, it moves to the next screen by itself about every ten
+> minutes.
 >
 > **"Updated" time:** the bottom right corner shows when the numbers were
 > last worked out. Pulseboard fetches fresh numbers about every fifty

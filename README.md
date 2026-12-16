@@ -1,9 +1,10 @@
 # Pulseboard server
 
 The server behind the Pulseboard desk display. About every fifty minutes a
-device asks for its next five finished pictures. The server works out the
-shop's numbers, draws the screens, and hands over 15,000 bytes each. The
-device then shows them one by one, ten minutes each, without connecting.
+device asks for its five finished pictures. The server works out the shop's
+numbers, draws the screens, and hands over 15,000 bytes each. The device
+then shows them one by one, ten minutes each, round and round, without
+connecting.
 
 ```
 device ──GET /devices/screens──▶ server ──▶ snapshot of the shop's numbers ──▶ draw ──▶ 5 × 15,000 bytes
@@ -76,8 +77,10 @@ You need the device on firmware 0.4.0 or later and a Mac on the same Wi-Fi.
    For a release image, use `tools/provision.py` in the firmware project
    with `--server http://192.168.1.23:8080 --token <the token> --no-ship`.
 
-5. The device shows **Hello, Example Store** for a minute, then **Late
-   orders**. Press DOWN for the next screen. There are ten.
+5. The device shows **Hello, Example Store** for a minute, then **Sales
+   today**. Press DOWN (the bottom side button) for the next screen and UP
+   (the top one) to go back. The device holds the first five of the shop's
+   ten.
 
 Quiet hours are on for a new shop. A device that asks between 22:00 and
 07:00, shop time, is told to sleep until morning. For bench work at night,
@@ -163,24 +166,33 @@ Read from the environment at start. None is needed to run on your desk.
 
 ## The screens
 
-A new shop sees Late orders, Where is it? and Response first: the three an
-owner cannot get from their phone. Each shop can choose and reorder its
-screens.
+A new shop's list is in the order of the table below. Each shop can choose
+and reorder its screens on its settings page.
 
-**The display works through the list by itself.** It shows each screen for
-ten minutes and then the next, and after the last it starts again. A shop
-can switch this off on its settings page, and then one screen stays up until
-DOWN is pressed.
+**The device shows the first five of the list**, and only those: Sales
+today, Late orders, Where is it?, Response and Refunds for a new shop.
+Screens after the fifth stay in the list and on the settings page, but are
+not sent. "The first five" is a placeholder until the final screens are
+chosen. It is one constant, `BATCH_SCREENS` in `src/http/screens.rs`.
 
-**The device fetches five screens at a time** and keeps them, so moving on
-needs no connection: the next screen is already there. It is on Wi-Fi once
-in fifty minutes, for the next five. DOWN shows the next screen at once. OK
-fetches fresh numbers, starting with the screen that is up.
+**The device holds the five and steps through them by itself.** It shows
+each for ten minutes and then the next, and after the fifth it starts again
+with the first. DOWN, the bottom side button, shows the next one at once. UP,
+the top one, goes back. None of this needs a connection: the server always
+sends the same five in the same order, and the device keeps its own place.
+A shop can switch the moving-on off on its settings page. Then one screen
+stays up until a button is pressed. The device does the moving, so the
+choice travels to it with the screens (`X-Rotate`).
 
-The price is age. Every screen in a batch is drawn when the batch is made,
-so the fifth is up to fifty minutes old when it shows. Each screen's footer
-says when its numbers are from. A device on firmware before 0.5.0 still
-fetches one screen at a time, every ten minutes.
+**It comes back for fresh numbers about every fifty minutes**
+(`X-Batch-Seconds`), or when OK is pressed, and stays on the screen it was
+on. The price is age: every screen is drawn when the five are fetched, so a
+screen can be up to fifty minutes old when it shows. Each screen's footer
+says when its numbers are from.
+
+Older firmware still works. 0.5.0 gets the same five and, after the fifth,
+asks again and is told it already has them. Firmware before 0.5.0 fetches
+one screen at a time, every ten minutes, and works through the whole list.
 
 | # | Screen | Shows | Rule |
 |---|---|---|---|
@@ -249,7 +261,7 @@ reads a snapshot and draws. It never waits on anything outside.
 | `src/config.rs`, `src/state.rs` | Settings from the environment; what every handler shares |
 | `src/db/` | The SQLite tables: shops, devices, check-ins, snapshots, settings links |
 | `migrations/` | The schema. Add new files; never edit old ones |
-| `src/http/screens.rs` | `GET /devices/screens`: the device's one request, a batch of five screens |
+| `src/http/screens.rs` | `GET /devices/screens`: the device's one request, the shop's first five screens |
 | `src/http/screen.rs` | `GET /devices/screen`: one screen at a time, for firmware before 0.5.0 |
 | `src/registration.rs` | Registering a device with a shop: the one way a device gets a token |
 | `src/http/firmware.rs` | Firmware downloads |
