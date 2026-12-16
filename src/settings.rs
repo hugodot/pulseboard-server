@@ -134,7 +134,7 @@ mod tests {
         let s = Settings::default();
         s.validate().unwrap();
         assert_eq!(s.screens[0], ScreenKind::LateOrders);
-        assert_eq!(s.screens.len(), 11);
+        assert_eq!(s.screens.len(), 10);
         assert_eq!(
             (s.quiet_start_minutes(), s.quiet_end_minutes()),
             (22 * 60, 7 * 60)
@@ -143,15 +143,13 @@ mod tests {
 
     #[test]
     fn settings_saved_by_an_older_version_still_load() {
-        // Saved when there was an Ad return screen, with its own settings.
-        let saved = r#"{"screens": ["late_orders", "ad_return", "conversion"],
+        // Saved when there were Ad return and Conversion screens, and Ad
+        // return had its own settings.
+        let saved = r#"{"screens": ["late_orders", "ad_return", "conversion", "topics"],
                         "ad_return_target": 4.0,
                         "thresholds": {"late_orders": 10, "ad_return_below_target": true}}"#;
         let s: Settings = serde_json::from_str(saved).unwrap();
-        assert_eq!(
-            s.screens,
-            vec![ScreenKind::LateOrders, ScreenKind::Conversion]
-        );
+        assert_eq!(s.screens, vec![ScreenKind::LateOrders, ScreenKind::Topics]);
         assert_eq!(s.thresholds.late_orders, Some(10));
         s.validate().unwrap();
     }

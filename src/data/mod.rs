@@ -1,13 +1,11 @@
-//! Where the numbers come from. Each kind of source sits behind a trait, and
-//! each upstream wire format is confined to one module.
+//! Where the numbers come from: the Upcroft warehouse, and nothing else.
 //!
-//! - [`warehouse`]: the Upcroft warehouse (Shopify and Gorgias tables),
-//!   queried with fixed SQL. Only the example implementation exists.
-//! - [`shopify`]: store sessions, from ShopifyQL.
+//! - [`warehouse`]: the warehouse (Shopify and Gorgias tables), queried with
+//!   fixed SQL through one trait.
+//! - [`fixture`]: the example warehouse, the only implementation so far.
 //!
-//! There is no source of ad spend, so nothing here reads any.
+//! The server never talks to Shopify or Gorgias itself, and there is no
+//! source of ad spend, so nothing here reads either.
 
-pub mod example;
 pub mod fixture;
-pub mod shopify;
 pub mod warehouse;

@@ -1,77 +1,13 @@
-//! The smaller tables: encrypted credentials, metric snapshots, source
-//! status, settings links and OAuth hand-offs.
+//! The smaller tables: metric snapshots, source status, admin sign-ins and
+//! settings links.
 
 use chrono::{DateTime, Duration, Utc};
 use sqlx::{Row, SqlitePool};
 
 use super::{parse_ts, ts};
-use crate::crypto::MasterKey;
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::metrics::{ScreenData, ScreenKind};
 use crate::token;
-
-// ---- Credentials -----------------------------------------------------------
-
-// Store a credential, encrypted. `secret` is whatever the connector needs
-// (a token, or a small JSON document). `detail` is not secret.
-pub async fn put_credential(pool: &SqlitePool, key: &MasterKey, shop_id: i64, kind: &str, secret: &str, detail: &serde_json::Value) -> Result<()> {
-    let (nonce, ciphertext) = key.encrypt(secret.as_bytes())?;
-    sqlx::query(
-        "INSERT INTO credentials (shop_id, kind, nonce, ciphertext, detail, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT (shop_id, kind) DO UPDATE SET nonce = excluded.nonce, ciphertext = excluded.ciphertext,
-             detail = excluded.detail, updated_at = excluded.updated_at",
-    )
-    .bind(shop_id)
-    .bind(kind)
-    .bind(nonce)
-    .bind(ciphertext)
-    .bind(detail.to_string())
-    .bind(ts(Utc::now()))
-    .execute(pool)
-    .await?;
-    Ok(())
-}
-
-// The decrypted secret and its detail, if the shop has that credential.
-pub async fn credential(pool: &SqlitePool, key: &MasterKey, shop_id: i64, kind: &str) -> Result<Option<(String, serde_json::Value)>> {
-    let row = sqlx::query("SELECT nonce, ciphertext, detail FROM credentials WHERE shop_id = ? AND kind = ?")
-        .bind(shop_id)
-        .bind(kind)
-        .fetch_optional(pool)
-        .await?;
-    let Some(row) = row else { return Ok(None) };
-    let plaintext = key.decrypt(
-        &row.get::<Vec<u8>, _>("nonce"),
-        &row.get::<Vec<u8>, _>("ciphertext"),
-    )?;
-    let secret = String::from_utf8(plaintext).map_err(|_| Error::Crypto("stored credential is not text".into()))?;
-    let detail = serde_json::from_str(&row.get::<String, _>("detail")).unwrap_or(serde_json::Value::Null);
-    Ok(Some((secret, detail)))
-}
-
-// Which credentials a shop has, with their details. No secrets.
-pub async fn credential_kinds(pool: &SqlitePool, shop_id: i64) -> Result<Vec<(String, serde_json::Value)>> {
-    let rows = sqlx::query("SELECT kind, detail FROM credentials WHERE shop_id = ? ORDER BY kind")
-        .bind(shop_id)
-        .fetch_all(pool)
-        .await?;
-    Ok(rows
-        .iter()
-        .map(|r| {
-            let detail = serde_json::from_str(&r.get::<String, _>("detail")).unwrap_or(serde_json::Value::Null);
-            (r.get("kind"), detail)
-        })
-        .collect())
-}
-
-pub async fn delete_credential(pool: &SqlitePool, shop_id: i64, kind: &str) -> Result<()> {
-    sqlx::query("DELETE FROM credentials WHERE shop_id = ? AND kind = ?")
-        .bind(shop_id)
-        .bind(kind)
-        .execute(pool)
-        .await?;
-    Ok(())
-}
 
 // ---- Metric snapshots ------------------------------------------------------
 
@@ -119,15 +55,6 @@ pub async fn snapshot(pool: &SqlitePool, shop_id: i64, kind: ScreenKind) -> Resu
     }))
 }
 
-pub async fn delete_snapshot(pool: &SqlitePool, shop_id: i64, kind: ScreenKind) -> Result<()> {
-    sqlx::query("DELETE FROM metric_snapshots WHERE shop_id = ? AND screen = ?")
-        .bind(shop_id)
-        .bind(kind.key())
-        .execute(pool)
-        .await?;
-    Ok(())
-}
-
 // The screens a shop has numbers for.
 pub async fn snapshot_kinds(pool: &SqlitePool, shop_id: i64) -> Result<Vec<ScreenKind>> {
     let rows: Vec<(String,)> = sqlx::query_as("SELECT screen FROM metric_snapshots WHERE shop_id = ?")
@@ -145,7 +72,7 @@ pub async fn snapshot_kinds(pool: &SqlitePool, shop_id: i64) -> Result<Vec<Scree
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SourceStatus {
     pub source: String,
-    // When the warehouse last rebuilt. Other sources leave it empty.
+    // When the warehouse last rebuilt.
     pub build_time: Option<DateTime<Utc>>,
     pub last_ok_at: Option<DateTime<Utc>>,
     pub last_error: Option<String>,
@@ -303,43 +230,6 @@ pub async fn revoke_settings_links(pool: &SqlitePool, shop_id: i64) -> Result<u6
     Ok(done.rows_affected())
 }
 
-// ---- OAuth hand-offs -------------------------------------------------------
-
-// Start an OAuth hand-off. Returns the `state` value to send to the provider.
-pub async fn create_oauth_state(pool: &SqlitePool, shop_id: i64, provider: &str, link_token: &str) -> Result<String> {
-    let state = token::generate();
-    sqlx::query("INSERT INTO oauth_states (state_hash, shop_id, provider, link_token, created_at) VALUES (?, ?, ?, ?, ?)")
-        .bind(token::hash(&state))
-        .bind(shop_id)
-        .bind(provider)
-        .bind(link_token)
-        .bind(ts(Utc::now()))
-        .execute(pool)
-        .await?;
-    Ok(state)
-}
-
-// Finish an OAuth hand-off: returns `(shop_id, link_token)` if `state` was
-// issued for this provider in the last 15 minutes. A state works once.
-pub async fn take_oauth_state(pool: &SqlitePool, state: &str, provider: &str, now: DateTime<Utc>) -> Result<Option<(i64, String)>> {
-    let hash = token::hash(state);
-    let row = sqlx::query("SELECT shop_id, link_token, created_at FROM oauth_states WHERE state_hash = ? AND provider = ?")
-        .bind(&hash)
-        .bind(provider)
-        .fetch_optional(pool)
-        .await?;
-    sqlx::query("DELETE FROM oauth_states WHERE state_hash = ?")
-        .bind(&hash)
-        .execute(pool)
-        .await?;
-    let Some(row) = row else { return Ok(None) };
-    let created = parse_ts(&row.get::<String, _>("created_at")).unwrap_or_default();
-    if now - created > chrono::Duration::minutes(15) {
-        return Ok(None);
-    }
-    Ok(Some((row.get("shop_id"), row.get("link_token"))))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -417,42 +307,6 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(count, 1);
-    }
-
-    #[tokio::test]
-    async fn credentials_are_encrypted_at_rest() {
-        let (pool, shop) = setup().await;
-        let key = MasterKey::from_hex(&"0a".repeat(32)).unwrap();
-        let detail = serde_json::json!({"shop": "a.myshopify.com"});
-        put_credential(&pool, &key, shop, "shopify", "shpat-secret-token", &detail)
-            .await
-            .unwrap();
-
-        let (stored,): (Vec<u8>,) = sqlx::query_as("SELECT ciphertext FROM credentials")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-        assert!(!String::from_utf8_lossy(&stored).contains("secret"));
-
-        let (secret, got) = credential(&pool, &key, shop, "shopify")
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!((secret.as_str(), &got), ("shpat-secret-token", &detail));
-        assert_eq!(
-            credential_kinds(&pool, shop).await.unwrap(),
-            vec![("shopify".to_string(), detail)]
-        );
-
-        let wrong = MasterKey::from_hex(&"0b".repeat(32)).unwrap();
-        assert!(credential(&pool, &wrong, shop, "shopify").await.is_err());
-        delete_credential(&pool, shop, "shopify").await.unwrap();
-        assert!(
-            credential(&pool, &key, shop, "shopify")
-                .await
-                .unwrap()
-                .is_none()
-        );
     }
 
     #[tokio::test]
@@ -539,45 +393,5 @@ mod tests {
         );
         assert_eq!(revoke_settings_links(&pool, shop).await.unwrap(), 1);
         assert_eq!(shop_for_settings_link(&pool, &link).await.unwrap(), None);
-    }
-
-    #[tokio::test]
-    async fn oauth_states_work_once_and_expire() {
-        let (pool, shop) = setup().await;
-        let now = Utc::now();
-        let state = create_oauth_state(&pool, shop, "shopify", "link")
-            .await
-            .unwrap();
-        assert_eq!(
-            take_oauth_state(&pool, &state, "someone_else", now)
-                .await
-                .unwrap(),
-            None
-        );
-        let state = create_oauth_state(&pool, shop, "shopify", "link")
-            .await
-            .unwrap();
-        assert_eq!(
-            take_oauth_state(&pool, &state, "shopify", now)
-                .await
-                .unwrap(),
-            Some((shop, "link".into()))
-        );
-        assert_eq!(
-            take_oauth_state(&pool, &state, "shopify", now)
-                .await
-                .unwrap(),
-            None
-        );
-        let state = create_oauth_state(&pool, shop, "shopify", "link")
-            .await
-            .unwrap();
-        let later = now + chrono::Duration::minutes(16);
-        assert_eq!(
-            take_oauth_state(&pool, &state, "shopify", later)
-                .await
-                .unwrap(),
-            None
-        );
     }
 }

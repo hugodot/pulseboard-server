@@ -31,6 +31,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0004_admin_sessions",
         include_str!("../../migrations/0004_admin_sessions.sql"),
     ),
+    (
+        "0005_upcroft_only",
+        include_str!("../../migrations/0005_upcroft_only.sql"),
+    ),
 ];
 
 // Open (and create) the database at `path`. `:memory:` gives a private
@@ -114,8 +118,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_database_from_before_ad_spend_was_dropped_still_opens() {
-        // Build it the way the first version did, with that version's rows.
+    async fn a_database_from_the_first_version_still_opens() {
+        // Build it the way the first version did, with that version's rows:
+        // ad spend, and accounts connected for Meta, Google Ads and Shopify.
         let options = SqliteConnectOptions::from_str("sqlite::memory:")
             .unwrap()
             .foreign_keys(true);
@@ -136,13 +141,15 @@ mod tests {
              INSERT INTO ad_spend VALUES (1, 'meta', '2026-12-08', 153000);
              INSERT INTO metric_snapshots VALUES
                  (1, 'ad_return', '{}', '2026-12-09T00:00:00Z', '2026-12-09T00:00:00Z'),
+                 (1, 'conversion', '{}', '2026-12-09T00:00:00Z', '2026-12-09T00:00:00Z'),
                  (1, 'late_orders', '{}', '2026-12-09T00:00:00Z', '2026-12-09T00:00:00Z');
              INSERT INTO credentials VALUES
                  (1, 'meta', x'00', x'00', '{}', '2026-12-09T00:00:00Z'),
                  (1, 'google_ads', x'00', x'00', '{}', '2026-12-09T00:00:00Z'),
                  (1, 'shopify', x'00', x'00', '{}', '2026-12-09T00:00:00Z');
              INSERT INTO source_status (shop_id, source) VALUES
-                 (1, 'meta'), (1, 'google_ads'), (1, 'shopify'), (1, 'warehouse');",
+                 (1, 'meta'), (1, 'google_ads'), (1, 'shopify'), (1, 'warehouse');
+             INSERT INTO oauth_states VALUES ('hash', 1, 'shopify', 'link', '2026-12-09T00:00:00Z');",
         )
         .execute(&pool)
         .await
@@ -157,19 +164,20 @@ mod tests {
                 rows.into_iter().map(|(n,)| n).collect::<Vec<_>>()
             }
         };
+        // Everything kept for ad spend and for connected accounts is gone.
         assert!(
-            names("SELECT name FROM sqlite_master WHERE name = 'ad_spend'")
+            names("SELECT name FROM sqlite_master WHERE name IN ('ad_spend', 'credentials', 'oauth_states')")
                 .await
                 .is_empty()
         );
+        // Only the warehouse's screens and the warehouse's status are left.
         assert_eq!(
             names("SELECT screen FROM metric_snapshots").await,
             ["late_orders"]
         );
-        assert_eq!(names("SELECT kind FROM credentials").await, ["shopify"]);
         assert_eq!(
             names("SELECT source FROM source_status ORDER BY source").await,
-            ["shopify", "warehouse"]
+            ["warehouse"]
         );
     }
 

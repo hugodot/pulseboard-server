@@ -15,9 +15,6 @@ stands in for it everywhere. Swap it for the real one.
   each one with a shop: with `device register`, or from the bench tool, which
   needs the admin token. So the admin token is a secret that can add devices
   as well as open `/admin`. Keep it long, and out of files and chat.
-- **The master key lives in a secret store**, not in a file in the repo and
-  not next to the backups. Without it the stored Shopify credentials cannot
-  be read. Lose it and every shop has to reconnect.
 - **One machine.** SQLite is a single file. Do not run two copies of the
   server on the same database.
 
@@ -27,17 +24,15 @@ All settings come from the environment.
 
 | Variable | Needed | What it is |
 |---|---|---|
-| `PULSEBOARD_PUBLIC_URL` | Yes | `https://api.pulseboard.example`. Used in settings links, OAuth and firmware addresses. |
-| `PULSEBOARD_MASTER_KEY` | Yes | 64 hex characters. Make one with `openssl rand -hex 32`. **Secret.** |
+| `PULSEBOARD_PUBLIC_URL` | Yes | `https://api.pulseboard.example`. Used in settings links and firmware addresses. |
 | `PULSEBOARD_ADMIN_TOKEN` | Yes | The password you type to sign in to `/admin`, and what the bench tool uses to register devices. Make one with `openssl rand -hex 24`. **Secret.** |
 | `PULSEBOARD_BIND` | | Default `127.0.0.1:8080`. The Docker image uses `0.0.0.0:8080`. |
 | `PULSEBOARD_DB` | | Default `pulseboard.db`. The Docker image uses `/data/pulseboard.db`. |
 | `PULSEBOARD_FIRMWARE_DIR` | | Default `firmware`. The Docker image uses `/data/firmware`. |
 | `PULSEBOARD_REFRESH_SECONDS` | | Default `600`: how long a device sleeps between updates. |
-| `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` | For conversion | The Shopify app that shops connect through. **Secret.** |
 
-Leave the Shopify pair unset and its Connect button shows "not available
-yet". Everything else keeps working.
+The admin token is the only secret. The server keeps no login for Shopify,
+Gorgias or any other service: every number comes from the warehouse.
 
 ## Fly.io
 
@@ -77,17 +72,15 @@ fly.io/trial lets it stay on.
 
 ### Secrets
 
-They go straight into Fly's secret store, and Fly cannot show them again.
-Write each one down in the password manager before setting it.
+There is one, the admin token. It goes straight into Fly's secret store, and
+Fly cannot show it again. Write it down in the password manager before
+setting it.
 
 ```bash
 fly secrets set PULSEBOARD_ADMIN_TOKEN="$(openssl rand -hex 24)"   # set on 15 Dec 2026
-fly secrets set PULSEBOARD_MASTER_KEY="$(openssl rand -hex 32)"    # not set yet
 ```
 
-The master key is only needed to connect a shop's Shopify account. Add the
-Shopify app's key and secret the same way when you have them. Setting a
-secret restarts the machine.
+Setting a secret restarts the machine.
 
 ### Admin commands
 
@@ -154,8 +147,8 @@ fly ssh sftp get /data/backup-$(date +%F).db
 fly ssh console -C "rm /data/backup-$(date +%F).db"
 ```
 
-`backup` is safe while the server is running. The file holds encrypted
-credentials. Keep it away from the master key.
+`backup` is safe while the server is running. The file names every shop and
+device, so keep it private. It holds hashes of tokens, never a token.
 
 To restore: stop the machine, put the file back as `/data/pulseboard.db`,
 remove `/data/pulseboard.db-wal` and `/data/pulseboard.db-shm` if they exist,
@@ -178,7 +171,6 @@ sudo -u pulseboard mkdir -p /var/lib/pulseboard/firmware
 sudo mkdir -p /etc/pulseboard
 sudo tee /etc/pulseboard/env >/dev/null <<EOF
 PULSEBOARD_PUBLIC_URL=https://api.pulseboard.example
-PULSEBOARD_MASTER_KEY=$(openssl rand -hex 32)
 PULSEBOARD_ADMIN_TOKEN=$(openssl rand -hex 24)
 EOF
 sudo chmod 600 /etc/pulseboard/env
@@ -192,7 +184,7 @@ sudo systemctl reload caddy
 curl https://api.pulseboard.example/healthz        # -> ok
 ```
 
-Copy the two generated values from `/etc/pulseboard/env` into the password
+Copy the generated admin token from `/etc/pulseboard/env` into the password
 manager.
 
 Admin commands need the same settings as the server:
@@ -229,19 +221,6 @@ in `/var/lib/pulseboard/backups`. Copy them off the machine.
 A device only gets the address if it reports an older version, so leaving a
 rollout on does no harm. If the new firmware cannot reach the server, the
 device goes back to the old one by itself.
-
-## The Shopify app
-
-Shopify is the only account a shop connects, and only the Conversion screen
-needs it. Register this server's callback address with the app:
-
-| Callback address | Scope |
-|---|---|
-| `https://api.pulseboard.example/oauth/shopify/callback` | `read_reports` |
-
-`shopifyqlQuery` needs `read_reports` and Shopify's approval for protected
-customer data (level 2). Apply in the Partner Dashboard. That review has not
-been started.
 
 ## After the first deploy
 

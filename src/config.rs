@@ -6,21 +6,7 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use crate::crypto::MasterKey;
 use crate::error::{Error, Result};
-
-// An OAuth app's id and secret.
-#[derive(Clone)]
-pub struct OAuthApp {
-    pub client_id: String,
-    pub client_secret: String,
-}
-
-impl std::fmt::Debug for OAuthApp {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "OAuthApp({}, ..)", self.client_id)
-    }
-}
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -28,11 +14,8 @@ pub struct Config {
     pub bind_addr: SocketAddr,
     // `PULSEBOARD_DB`, default `pulseboard.db` in the working directory.
     pub database: String,
-    // `PULSEBOARD_MASTER_KEY`: 64 hex characters. Needed to store or read
-    // any store credential. The server runs without it on example data.
-    pub master_key: Option<MasterKey>,
     // `PULSEBOARD_PUBLIC_URL`: how the outside world reaches this server,
-    // without a trailing slash. Used in settings links, OAuth and firmware
+    // without a trailing slash. Used in settings links and firmware
     // addresses.
     pub public_url: String,
     // `PULSEBOARD_ADMIN_TOKEN`: the password for `/admin`, and for
@@ -44,9 +27,6 @@ pub struct Config {
     // `PULSEBOARD_FIRMWARE_DIR`: folder of firmware app images for
     // over-the-air updates, default `firmware`.
     pub firmware_dir: PathBuf,
-    // `SHOPIFY_API_KEY` / `SHOPIFY_API_SECRET`: the Shopify app shops
-    // connect through, for the Conversion screen.
-    pub shopify: Option<OAuthApp>,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -54,13 +34,6 @@ fn var(name: &str) -> Option<String> {
         .ok()
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
-}
-
-fn oauth_app(id: &str, secret: &str) -> Option<OAuthApp> {
-    Some(OAuthApp {
-        client_id: var(id)?,
-        client_secret: var(secret)?,
-    })
 }
 
 impl Config {
@@ -71,9 +44,6 @@ impl Config {
                 .map_err(|_| Error::Invalid(format!("PULSEBOARD_BIND is not an address: {v}")))?,
             None => "127.0.0.1:8080".parse().expect("valid default"),
         };
-        let master_key = var("PULSEBOARD_MASTER_KEY")
-            .map(|v| MasterKey::from_hex(&v))
-            .transpose()?;
         let default_refresh_seconds = match var("PULSEBOARD_REFRESH_SECONDS") {
             Some(v) => v
                 .parse()
@@ -87,28 +57,24 @@ impl Config {
         Ok(Self {
             bind_addr,
             database: var("PULSEBOARD_DB").unwrap_or_else(|| "pulseboard.db".into()),
-            master_key,
             public_url,
             admin_token: var("PULSEBOARD_ADMIN_TOKEN"),
             default_refresh_seconds,
             firmware_dir: var("PULSEBOARD_FIRMWARE_DIR")
                 .unwrap_or_else(|| "firmware".into())
                 .into(),
-            shopify: oauth_app("SHOPIFY_API_KEY", "SHOPIFY_API_SECRET"),
         })
     }
 
-    // A configuration for tests: in-memory database, nothing connected.
+    // A configuration for tests: in-memory database.
     pub fn for_tests() -> Self {
         Self {
             bind_addr: "127.0.0.1:0".parse().expect("valid"),
             database: ":memory:".into(),
-            master_key: Some(MasterKey::from_hex(&"0f".repeat(32)).expect("valid test key")),
             public_url: "https://pulseboard.test".into(),
             admin_token: Some("admin-test-token".into()),
             default_refresh_seconds: 600,
             firmware_dir: "firmware".into(),
-            shopify: None,
         }
     }
 }

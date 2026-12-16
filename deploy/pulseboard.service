@@ -8,7 +8,7 @@ Wants=network-online.target
 User=pulseboard
 Group=pulseboard
 WorkingDirectory=/var/lib/pulseboard
-# The master key, admin token and the Shopify app secret. Mode 600, owned by root.
+# The public address and the admin token. Mode 600, owned by root.
 EnvironmentFile=/etc/pulseboard/env
 Environment=PULSEBOARD_BIND=127.0.0.1:8080
 Environment=PULSEBOARD_DB=/var/lib/pulseboard/pulseboard.db

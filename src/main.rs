@@ -45,9 +45,6 @@ async fn main() {
 
 async fn serve(state: AppState) -> pulseboardserver::error::Result<()> {
     let config = state.config.clone();
-    if config.master_key.is_none() {
-        tracing::warn!("PULSEBOARD_MASTER_KEY is not set: accounts cannot be connected");
-    }
     match config.admin_token.as_deref() {
         None => tracing::warn!("PULSEBOARD_ADMIN_TOKEN is not set: there is no /admin page, and devices can only be registered with the `device register` command"),
         // It is the password for /admin and lets its holder register devices.

@@ -10,7 +10,7 @@ use crate::db::{shops, store};
 use crate::error::{Result, invalid};
 use crate::http::admin;
 use crate::state::AppState;
-use crate::{data::example, previews, refresher, registration};
+use crate::{previews, refresher, registration};
 
 pub const USAGE: &str = "\
 Pulseboard server
@@ -22,7 +22,6 @@ Shops
   shop add <domain> --name <name> --timezone <IANA zone> --currency <code>
   shop edit <domain> [--name <name>] [--timezone <zone>] [--currency <code>] [--rollout on|off]
   shop list
-  shop example-connections <domain> [off]   pretend Shopify is connected, for the Conversion screen
 
 Devices (a device is named by its ID, like AA:BB:CC:DD:EE:FF)
   device register <device> <shop domain> register a unit with a shop and print its token, once
@@ -164,42 +163,6 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
                     if count == 1 { "" } else { "s" }
                 );
             }
-        }
-        ("shop", "example-connections") => {
-            let shop = shops::require(&state.db, need(&args, 2, "the shop's domain")?).await?;
-            let key = state
-                .config
-                .master_key
-                .as_ref()
-                .ok_or_else(|| invalid("set PULSEBOARD_MASTER_KEY first: connections are stored encrypted"))?;
-            let turn_off = args.get(3).map(String::as_str) == Some("off");
-            for kind in ["shopify"] {
-                if turn_off {
-                    // Only remove the pretend ones, never a real connection.
-                    let pretend = store::credential(&state.db, key, shop.id, kind)
-                        .await?
-                        .is_some_and(|(_, d)| example::is_example(&d));
-                    if pretend {
-                        store::delete_credential(&state.db, shop.id, kind).await?;
-                    }
-                } else {
-                    store::put_credential(
-                        &state.db,
-                        key,
-                        shop.id,
-                        kind,
-                        example::SECRET,
-                        &example::detail(),
-                    )
-                    .await?;
-                }
-            }
-            refresher::refresh_shop(state, &shop, false).await;
-            say!(
-                "The example Shopify connection is {} for {}.",
-                if turn_off { "off" } else { "on" },
-                shop.domain
-            );
         }
 
         ("device", "register") => {
@@ -381,7 +344,7 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
                 .execute(&state.db)
                 .await?;
             let size = std::fs::metadata(path)?.len();
-            say!("Wrote {path} ({size} bytes). It holds encrypted credentials: keep it as safe as the master key.");
+            say!("Wrote {path} ({size} bytes). It names every shop and device: keep it private.");
         }
 
         (other, _) => {

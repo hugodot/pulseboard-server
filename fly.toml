@@ -10,7 +10,7 @@ primary_region = "iad"
 [build]
   dockerfile = "Dockerfile"
 
-# Not secret. Secrets (master key, admin token, the Shopify app) are set with
+# Not secret. The one secret, the admin token, is set with
 # `fly secrets set`, never written here.
 [env]
   PULSEBOARD_PUBLIC_URL = "https://pulseboard-server.fly.dev"

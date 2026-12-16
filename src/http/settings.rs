@@ -14,11 +14,10 @@ use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 
 use super::html::{self, escape};
-use crate::data::example;
 use crate::db::shops::{self, Shop};
 use crate::db::store;
 use crate::error::{AppError, AppResult};
-use crate::metrics::{Needs, ScreenKind};
+use crate::metrics::ScreenKind;
 use crate::refresher;
 use crate::render::png;
 use crate::settings::Settings;
@@ -26,7 +25,7 @@ use crate::show;
 use crate::state::AppState;
 
 // The shop a link opens. An unknown or revoked link is a plain 404.
-pub async fn shop_for(state: &AppState, link: &str) -> AppResult<Shop> {
+async fn shop_for(state: &AppState, link: &str) -> AppResult<Shop> {
     let shop_id = store::shop_for_settings_link(&state.db, link)
         .await?
         .ok_or(AppError::NotFound)?;
@@ -78,14 +77,10 @@ async fn render(state: &AppState, shop: &Shop, link: &str, settings: &Settings, 
         .filter(|k| !settings.screens.contains(k));
     for kind in settings.screens.iter().copied().chain(rest) {
         let chosen = settings.screens.contains(&kind);
-        let hint = match kind.needs() {
-            Needs::Shopify if !available.contains(&kind) => " <span class=\"soft\">(shows once Shopify is connected)</span>",
-            _ => "",
-        };
         b += &format!(
             "<li><input type=\"hidden\" name=\"order\" value=\"{key}\">\
              <input type=\"checkbox\" name=\"show\" value=\"{key}\" id=\"show_{key}\"{}>\
-             <span class=\"grow\"><label for=\"show_{key}\" style=\"margin:0\"><strong>{}</strong>{hint}</label>\
+             <span class=\"grow\"><label for=\"show_{key}\" style=\"margin:0\"><strong>{}</strong></label>\
              <span class=\"soft\">{}</span></span>\
              <button type=\"button\" class=\"small\" onclick=\"move(this,-1)\" aria-label=\"Move up\">&#9650;</button>\
              <button type=\"button\" class=\"small\" onclick=\"move(this,1)\" aria-label=\"Move down\">&#9660;</button></li>",
@@ -189,28 +184,6 @@ async fn render(state: &AppState, shop: &Shop, link: &str, settings: &Settings, 
     }
     b += "<div class=\"save\"><button type=\"submit\">Save</button></div></form>";
 
-    // The connection sits outside the settings form: it is its own action.
-    b += "<h2>Connected account</h2><p class=\"soft\">Shopify, read-only, for the Conversion screen: visits and how many end in an order. Everything else needs no connection.</p><p><strong>Shopify</strong>: ";
-    let connected = store::credential_kinds(&state.db, shop.id).await?;
-    let config = &state.config;
-    match connected.iter().find(|(kind, _)| kind == "shopify") {
-        Some((_, detail)) => {
-            b += if example::is_example(detail) {
-                "connected to example data."
-            } else {
-                "connected."
-            };
-            b += &format!(
-                " <form method=\"post\" action=\"/s/{link}/disconnect/shopify\" style=\"display:inline\"><button class=\"small\" type=\"submit\">Disconnect</button></form>"
-            );
-        }
-        None if config.shopify.is_some() && config.master_key.is_some() => {
-            b += &format!("not connected. <a href=\"/s/{link}/connect/shopify\">Connect Shopify</a>");
-        }
-        None => b += "<span class=\"soft\">not available yet.</span>",
-    }
-    b += "</p>";
-
     b += "<h2>Your screens now</h2><div class=\"previews\">";
     if available.is_empty() {
         b += "<p class=\"soft\">Your numbers are being fetched. Reload in a minute.</p>";
@@ -232,34 +205,17 @@ async fn render(state: &AppState, shop: &Shop, link: &str, settings: &Settings, 
 #[derive(serde::Deserialize)]
 pub struct Notice {
     saved: Option<String>,
-    connected: Option<String>,
-    disconnected: Option<String>,
-    error: Option<String>,
 }
 
 pub async fn page_handler(state: &AppState, link: &str, notice: Notice) -> AppResult<Html<String>> {
     let shop = shop_for(state, link).await?;
     let settings = shops::settings(&state.db, shop.id).await?;
-    let notice = if notice.saved.is_some() {
-        Some((
+    let notice = notice.saved.map(|_| {
+        (
             "Saved. Your screen picks this up at its next update.",
             false,
-        ))
-    } else if notice.connected.is_some() {
-        Some((
-            "Connected. The new numbers appear within a few minutes.",
-            false,
-        ))
-    } else if notice.disconnected.is_some() {
-        Some(("Disconnected.", false))
-    } else if notice.error.is_some() {
-        Some((
-            "That did not work. Nothing was changed. Please try again, or write to us.",
-            true,
-        ))
-    } else {
-        None
-    };
+        )
+    });
     render(state, &shop, link, &settings, notice).await
 }
 

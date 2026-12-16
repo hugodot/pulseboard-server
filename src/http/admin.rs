@@ -16,13 +16,13 @@ use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 
 use super::html::{self, escape};
-use crate::crypto::constant_time_eq;
 use crate::db::devices::{self, Device, DeviceState};
 use crate::db::shops::{self, Shop};
 use crate::db::store::{self, SourceStatus};
 use crate::error::{AppError, AppResult, Result};
 use crate::registration;
 use crate::state::AppState;
+use crate::token::constant_time_eq;
 
 // A device that has not checked in for this long is flagged.
 pub const SILENT_AFTER_HOURS: i64 = 2;
@@ -39,7 +39,7 @@ pub struct DeviceStatus {
     pub low_battery: bool,
     // When the shop's warehouse data was built.
     pub data_built: Option<DateTime<Utc>>,
-    // Sources that are failing for the shop: `shopify: timed out`.
+    // Sources that are failing for the shop: `warehouse: timed out`.
     pub errors: Vec<String>,
 }
 

@@ -5,7 +5,6 @@ pub mod admin;
 pub mod extract;
 pub mod firmware;
 pub mod html;
-pub mod oauth;
 pub mod screen;
 pub mod settings;
 
@@ -32,9 +31,6 @@ pub fn router(state: AppState) -> Router {
         // The shop owner, by a link we send them.
         .route("/s/{link}", get(settings::page).post(settings::save))
         .route("/s/{link}/preview/{screen}", get(settings::preview))
-        .route("/s/{link}/connect/{provider}", get(oauth::connect))
-        .route("/s/{link}/disconnect/{provider}", post(oauth::disconnect))
-        .route("/oauth/{provider}/callback", get(oauth::callback))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

@@ -5,7 +5,8 @@
 //!
 //! - The warehouse's build time is polled every 5 minutes. The screens are
 //!   recomputed only when it changes (or a shop's settings do).
-//! - Store sessions are fetched from Shopify every 30 minutes.
+//! - The warehouse is the only source. Nothing is fetched from Shopify or
+//!   Gorgias directly.
 //! - A failed fetch is logged with its shop and source, never with a
 //!   credential, and the last good numbers stay in place. Once the data is
 //!   more than 3 hours old the device shows "Data delayed".
@@ -15,16 +16,13 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 
-use crate::data::example;
-use crate::data::shopify::Tokens;
 use crate::db::shops::{self, Shop};
 use crate::db::store;
 use crate::error::Result;
-use crate::metrics::{ScreenData, ScreenKind, TimeFrame, compute};
+use crate::metrics::compute;
 use crate::state::AppState;
 
 pub const WAREHOUSE_POLL: Duration = Duration::from_secs(5 * 60);
-pub const CONNECTOR_POLL: Duration = Duration::from_secs(30 * 60);
 // Numbers older than this are not shown: the device says "Data delayed".
 pub const DELAYED_AFTER_HOURS: i64 = 3;
 
@@ -33,8 +31,8 @@ async fn build_time(state: &AppState, shop: &Shop) -> Result<DateTime<Utc>> {
     state.warehouse.last_build_time(shop).await
 }
 
-// Recompute the warehouse screens if the warehouse has rebuilt since the
-// last time, or if `force` (after a settings change). Returns whether it
+// Recompute the shop's screens if the warehouse has rebuilt since the last
+// time, or if `force` (after a settings change). Returns whether it
 // recomputed.
 pub async fn refresh_warehouse(state: &AppState, shop: &Shop, force: bool) -> Result<bool> {
     let now = state.clock.now();
@@ -63,76 +61,12 @@ pub async fn refresh_warehouse(state: &AppState, shop: &Shop, force: bool) -> Re
     result
 }
 
-// Fetch today's sessions from Shopify, if the shop has connected it.
-pub async fn refresh_shopify(state: &AppState, shop: &Shop) -> Result<()> {
-    let Some(key) = &state.config.master_key else {
-        return Ok(());
-    };
-    let now = state.clock.now();
-    let Some((secret, detail)) = store::credential(&state.db, key, shop.id, "shopify").await? else {
-        return store::delete_snapshot(&state.db, shop.id, ScreenKind::Conversion).await;
-    };
-    let fetched: Result<(ScreenData, DateTime<Utc>)> = async {
-        if example::is_example(&detail) {
-            // Example sessions belong to the example day.
-            return Ok((
-                ScreenData::Conversion(example::conversion()),
-                build_time(state, shop).await?,
-            ));
-        }
-        let mut tokens: Tokens = serde_json::from_str(&secret)?;
-        if let Some(renewed) = state
-            .shopify
-            .renew_if_needed(&shop.domain, &tokens, now)
-            .await?
-        {
-            store::put_credential(
-                &state.db,
-                key,
-                shop.id,
-                "shopify",
-                &serde_json::to_string(&renewed)?,
-                &detail,
-            )
-            .await?;
-            tokens = renewed;
-        }
-        // Shopify's own analytics are live, so "now" is the real time.
-        let f = TimeFrame::new(shop.timezone, now);
-        let conversion = state
-            .shopify
-            .conversion(shop, &tokens.access_token, &f)
-            .await?;
-        Ok((ScreenData::Conversion(conversion), now))
-    }
-    .await;
-    match fetched {
-        Ok((data, as_of)) => {
-            store::put_snapshot(&state.db, shop.id, &data, as_of).await?;
-            store::source_ok(&state.db, shop.id, "shopify", None, now).await?;
-        }
-        Err(error) => {
-            tracing::warn!(shop = %shop.domain, source = "shopify", %error, "refresh failed");
-            store::source_failed(&state.db, shop.id, "shopify", &error.to_string(), now).await?;
-        }
-    }
-    Ok(())
-}
-
-// Refresh everything for one shop, now. Used at start, after a settings
-// change, and after an account is connected. Failures are logged and
-// recorded, not returned: the last good numbers stay.
+// Refresh one shop's numbers, now. Used at start and after a change to the
+// shop or its settings. A failure is logged and recorded, not returned: the
+// last good numbers stay.
 pub async fn refresh_shop(state: &AppState, shop: &Shop, force: bool) {
-    for (source, result) in [
-        ("shopify", refresh_shopify(state, shop).await),
-        (
-            "warehouse",
-            refresh_warehouse(state, shop, force).await.map(|_| ()),
-        ),
-    ] {
-        if let Err(error) = result {
-            tracing::warn!(shop = %shop.domain, source, %error, "refresh failed");
-        }
+    if let Err(error) = refresh_warehouse(state, shop, force).await {
+        tracing::warn!(shop = %shop.domain, source = "warehouse", %error, "refresh failed");
     }
 }
 
@@ -144,10 +78,8 @@ pub async fn refresh_all(state: &AppState) -> Result<()> {
     Ok(())
 }
 
-// One shop's loop: the warehouse every 5 minutes, the connectors every 30.
+// One shop's loop: ask the warehouse every 5 minutes.
 async fn shop_loop(state: AppState, shop_id: i64) {
-    let mut ticks = 0u64;
-    let connector_every = CONNECTOR_POLL.as_secs() / WAREHOUSE_POLL.as_secs();
     loop {
         // Read the shop afresh each time: its details can change.
         let shop = match shops::by_id(&state.db, shop_id).await {
@@ -159,12 +91,10 @@ async fn shop_loop(state: AppState, shop_id: i64) {
                 continue;
             }
         };
-        if ticks.is_multiple_of(connector_every) {
-            refresh_shop(&state, &shop, false).await;
-        } else if let Err(error) = refresh_warehouse(&state, &shop, false).await {
+        // `refresh_warehouse` has already logged and recorded a failure.
+        if let Err(error) = refresh_warehouse(&state, &shop, false).await {
             tracing::debug!(shop = %shop.domain, %error, "warehouse poll failed");
         }
-        ticks += 1;
         tokio::time::sleep(WAREHOUSE_POLL).await;
     }
 }

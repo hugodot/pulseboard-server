@@ -62,7 +62,7 @@ impl Server {
             })
         };
         let pool = db::open(":memory:").await.unwrap();
-        let state = AppState::assemble(config, pool, warehouse, Arc::new(clock.clone())).unwrap();
+        let state = AppState::assemble(config, pool, warehouse, Arc::new(clock.clone()));
         shops::add(
             &state.db,
             SHOP,
@@ -375,12 +375,8 @@ async fn the_display_works_through_the_screens_by_itself() {
             .current_screen
             .unwrap()
     };
-    // A new shop's screens, in order. Conversion needs Shopify, so ten.
-    let order: Vec<&str> = ScreenKind::PILOT_ORDER
-        .iter()
-        .filter(|k| **k != ScreenKind::Conversion)
-        .map(|k| k.key())
-        .collect();
+    // A new shop's screens, in order: all ten.
+    let order: Vec<&str> = ScreenKind::PILOT_ORDER.iter().map(|k| k.key()).collect();
     assert_eq!(order.len(), 10);
     assert!(
         Settings::default().rotate_screens,
@@ -754,13 +750,21 @@ async fn the_owner_changes_settings_and_the_next_screen_shows_them() {
         "{html}"
     );
     assert!(html.contains("/preview/late_orders.png"));
+    // Every screen has its numbers from the warehouse: all ten are shown.
+    for kind in ScreenKind::ALL {
+        assert!(
+            html.contains(&format!("/preview/{}.png", kind.key())),
+            "{kind:?}"
+        );
+    }
+    let lower = html.to_lowercase();
     assert!(
-        !html.contains("/preview/conversion.png"),
-        "Shopify is not connected"
+        !lower.contains("ad return") && !html.contains("Meta") && !html.contains("Google"),
+        "there is no ad spend to show or connect: {html}"
     );
     assert!(
-        !html.to_lowercase().contains("ad return") && !html.contains("Meta") && !html.contains("Google"),
-        "there is no ad spend to show or connect: {html}"
+        !lower.contains("conversion") && !lower.contains("connect") && !html.contains("Shopify"),
+        "there is no account to connect: {html}"
     );
 
     // A preview is the PNG of what the device shows.
@@ -909,89 +913,46 @@ async fn the_owner_changes_settings_and_the_next_screen_shows_them() {
 }
 
 #[tokio::test]
-async fn an_example_connection_adds_conversion() {
+async fn there_is_no_account_to_connect() {
     let server = Server::start(Config::for_tests(), true).await;
     let shop = server.shop().await;
-    let settings = Settings::default();
+    // Every screen comes from the warehouse, so a new shop has all of them.
     assert_eq!(
-        show::available(&server.state, &shop, &settings)
+        show::available(&server.state, &shop, &Settings::default())
             .await
-            .unwrap()
-            .len(),
-        10
+            .unwrap(),
+        ScreenKind::PILOT_ORDER.to_vec()
     );
+    assert_eq!(ScreenKind::from_key("conversion"), None);
 
-    let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-    cli::run(&server.state, &args(&["shop", "example-connections", SHOP]))
-        .await
-        .unwrap();
-    let all = show::available(&server.state, &shop, &settings)
-        .await
-        .unwrap();
-    assert_eq!(all, ScreenKind::PILOT_ORDER.to_vec());
-    let snapshot = store::snapshot(&server.state.db, shop.id, ScreenKind::Conversion)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(snapshot.data, ScreenData::example(ScreenKind::Conversion));
-
-    // The settings page says so, and offers to disconnect.
+    // The addresses that connected Shopify, Meta and Google Ads are gone.
     let link = store::create_settings_link(&server.state.db, shop.id)
         .await
         .unwrap();
-    let html = server
-        .http
-        .get(format!("{}/s/{link}", server.base))
-        .send()
-        .await
-        .unwrap()
-        .text()
-        .await
-        .unwrap();
-    assert!(
-        html.contains("connected to example data") && html.contains("/preview/conversion.png"),
-        "{html}"
-    );
-    // Shopify is the only account there is to connect.
-    for provider in ["meta", "google_ads"] {
-        let none = server
+    for provider in ["shopify", "meta", "google_ads"] {
+        for address in [
+            format!("{}/s/{link}/connect/{provider}", server.base),
+            format!("{}/oauth/{provider}/callback?state=x&code=y", server.base),
+            format!("{}/s/{link}/preview/conversion.png", server.base),
+        ] {
+            let reply = server.http.get(&address).send().await.unwrap();
+            assert_eq!(reply.status(), 404, "{address}");
+        }
+        let reply = server
             .http
-            .get(format!("{}/s/{link}/connect/{provider}", server.base))
+            .post(format!("{}/s/{link}/disconnect/{provider}", server.base))
             .send()
             .await
             .unwrap();
-        assert_eq!(none.status(), 404, "{provider}");
+        assert_eq!(reply.status(), 404, "{provider}");
     }
-    let gone = server
-        .http
-        .post(format!("{}/s/{link}/disconnect/shopify", server.base))
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(gone.status(), 303);
-    assert!(
-        !show::available(&server.state, &shop, &settings)
-            .await
-            .unwrap()
-            .contains(&ScreenKind::Conversion)
-    );
-    cli::run(&server.state, &args(&["shop", "example-connections", SHOP]))
-        .await
-        .unwrap();
 
-    cli::run(
-        &server.state,
-        &args(&["shop", "example-connections", SHOP, "off"]),
-    )
-    .await
-    .unwrap();
-    assert_eq!(
-        show::available(&server.state, &shop, &settings)
-            .await
-            .unwrap()
-            .len(),
-        10
-    );
+    // So is the command that pretended Shopify was connected.
+    let args: Vec<String> = ["shop", "example-connections", SHOP]
+        .map(String::from)
+        .to_vec();
+    assert!(cli::run(&server.state, &args).await.is_err());
+    assert!(!cli::USAGE.contains("example-connections") && !cli::USAGE.contains("Shopify"));
 }
 
 #[tokio::test]
@@ -1447,8 +1408,8 @@ async fn previews_write_every_screen_and_a_contact_sheet() {
     )
     .await
     .unwrap();
-    // 11 screens, 3 status screens and the sheet.
-    assert!(out.contains("15 files"), "{out}");
+    // 10 screens, 3 status screens and the sheet.
+    assert!(out.contains("14 files"), "{out}");
     for kind in ScreenKind::ALL {
         let path = dir.join(format!("{:02}_{}.png", kind.number(), kind.key()));
         let screen = pulseboardserver::render::png::decode(&std::fs::read(&path).unwrap()).unwrap();

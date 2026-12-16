@@ -10,7 +10,6 @@
 
 pub mod best_sellers;
 pub mod compute;
-pub mod conversion;
 pub mod customers;
 pub mod format;
 pub mod late_orders;
@@ -25,7 +24,6 @@ pub mod topics;
 pub mod where_is_it;
 
 pub use best_sellers::{BestSellers, Seller};
-pub use conversion::Conversion;
 pub use customers::Customers;
 pub use late_orders::LateOrders;
 pub use refunds::Refunds;
@@ -39,7 +37,8 @@ pub use where_is_it::WhereIsIt;
 
 use serde::{Deserialize, Serialize};
 
-// The eleven data screens, in the order they are numbered.
+// The ten data screens, in the order they are numbered. Every one is worked
+// out from the warehouse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ScreenKind {
@@ -53,11 +52,10 @@ pub enum ScreenKind {
     Customers,
     Satisfaction,
     Topics,
-    Conversion,
 }
 
 impl ScreenKind {
-    pub const ALL: [ScreenKind; 11] = [
+    pub const ALL: [ScreenKind; 10] = [
         ScreenKind::SalesToday,
         ScreenKind::LateOrders,
         ScreenKind::WhereIsIt,
@@ -68,12 +66,11 @@ impl ScreenKind {
         ScreenKind::Customers,
         ScreenKind::Satisfaction,
         ScreenKind::Topics,
-        ScreenKind::Conversion,
     ];
 
     // What a new shop sees, in order. The three an owner can't get from
     // their phone come first.
-    pub const PILOT_ORDER: [ScreenKind; 11] = [
+    pub const PILOT_ORDER: [ScreenKind; 10] = [
         ScreenKind::LateOrders,
         ScreenKind::WhereIsIt,
         ScreenKind::Response,
@@ -84,7 +81,6 @@ impl ScreenKind {
         ScreenKind::Customers,
         ScreenKind::Satisfaction,
         ScreenKind::Topics,
-        ScreenKind::Conversion,
     ];
 
     // The name used in settings, snapshots and file names: `late_orders`.
@@ -100,7 +96,6 @@ impl ScreenKind {
             ScreenKind::Customers => "customers",
             ScreenKind::Satisfaction => "satisfaction",
             ScreenKind::Topics => "topics",
-            ScreenKind::Conversion => "conversion",
         }
     }
 
@@ -121,7 +116,6 @@ impl ScreenKind {
             ScreenKind::Customers => "Customers",
             ScreenKind::Satisfaction => "Satisfaction",
             ScreenKind::Topics => "Topics",
-            ScreenKind::Conversion => "Conversion",
         }
     }
 
@@ -138,31 +132,13 @@ impl ScreenKind {
             ScreenKind::Customers => "Share of orders from returning customers.",
             ScreenKind::Satisfaction => "Support ratings from Gorgias surveys.",
             ScreenKind::Topics => "The tags on the most tickets.",
-            ScreenKind::Conversion => "Share of store visits that end in an order.",
         }
     }
 
-    // Its number, 1 to 11.
+    // Its number, 1 to 10.
     pub fn number(self) -> usize {
         Self::ALL.iter().position(|k| *k == self).expect("in ALL") + 1
     }
-
-    // What must be connected before the screen has anything to show.
-    pub fn needs(self) -> Needs {
-        match self {
-            ScreenKind::Conversion => Needs::Shopify,
-            _ => Needs::Warehouse,
-        }
-    }
-}
-
-// Where a screen's numbers come from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Needs {
-    // The warehouse alone. Every shop has it.
-    Warehouse,
-    // A direct Shopify connection, for ShopifyQL.
-    Shopify,
 }
 
 // One screen's numbers, whichever screen it is. This is what a snapshot holds.
@@ -179,7 +155,6 @@ pub enum ScreenData {
     Customers(Customers),
     Satisfaction(Satisfaction),
     Topics(Topics),
-    Conversion(Conversion),
 }
 
 impl ScreenData {
@@ -195,7 +170,6 @@ impl ScreenData {
             ScreenData::Customers(_) => ScreenKind::Customers,
             ScreenData::Satisfaction(_) => ScreenKind::Satisfaction,
             ScreenData::Topics(_) => ScreenKind::Topics,
-            ScreenData::Conversion(_) => ScreenKind::Conversion,
         }
     }
 
@@ -212,7 +186,6 @@ impl ScreenData {
             ScreenKind::Customers => ScreenData::Customers(Customers::example()),
             ScreenKind::Satisfaction => ScreenData::Satisfaction(Satisfaction::example()),
             ScreenKind::Topics => ScreenData::Topics(Topics::example()),
-            ScreenKind::Conversion => ScreenData::Conversion(Conversion::example()),
         }
     }
 
@@ -289,7 +262,10 @@ mod tests {
         for kind in ScreenKind::ALL {
             assert_eq!(ScreenKind::from_key(kind.key()), Some(kind));
         }
-        assert_eq!(ScreenKind::from_key("running_low"), None);
+        // Screens that were designed or built once, and are gone.
+        for gone in ["running_low", "ad_return", "conversion"] {
+            assert_eq!(ScreenKind::from_key(gone), None);
+        }
     }
 
     #[test]

@@ -133,7 +133,6 @@ With `cargo`, put the command after `--`. On Fly, run it with
 | `settings-link <shop>` | A link to the shop's settings page, where quiet hours are turned off |
 | `render-previews --shop <shop> --out <folder>` | The shop's screens as PNGs, exactly as its device would get them |
 | `render-previews` | The example store's screens, with no database needed |
-| `shop example-connections <shop>` | Pretends Shopify is connected, so the Conversion screen shows |
 
 ### Addresses
 

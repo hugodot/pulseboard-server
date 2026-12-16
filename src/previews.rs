@@ -3,12 +3,11 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::data::example;
 use crate::data::fixture::example_shop;
 use crate::db::shops::{self, Shop};
 use crate::db::store;
 use crate::error::Result;
-use crate::metrics::{ScreenData, ScreenKind, compute};
+use crate::metrics::{ScreenKind, compute};
 use crate::refresher;
 use crate::render::canvas::Canvas;
 use crate::render::frame::Frame;
@@ -19,8 +18,8 @@ use crate::settings::Settings;
 use crate::show;
 use crate::state::AppState;
 
-// All eleven screens for the example store, straight from the example
-// warehouse and the example sessions. Uses no database.
+// All ten screens for the example store, straight from the example
+// warehouse. Uses no database.
 pub async fn example_screens(state: &AppState) -> Result<Vec<(String, Canvas)>> {
     let shop = example_shop();
     let settings = Settings::default();
@@ -28,14 +27,12 @@ pub async fn example_screens(state: &AppState) -> Result<Vec<(String, Canvas)>> 
     let computed = compute::warehouse_screens(state.warehouse.as_ref(), &shop, &settings, built).await?;
     let f = &computed.frame;
 
-    let mut all = computed.screens.clone();
-    all.push(ScreenData::Conversion(example::conversion()));
-
     let frame = Frame {
         store: None,
         updated: f.updated_label(),
     };
-    let mut out: Vec<(String, Canvas)> = all
+    let mut out: Vec<(String, Canvas)> = computed
+        .screens
         .iter()
         .map(|data| {
             (

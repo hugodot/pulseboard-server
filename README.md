@@ -7,11 +7,13 @@ numbers, draws the screen, and hands over 15,000 bytes.
 ```
 device ──GET /devices/screen──▶ server ──▶ snapshot of the shop's numbers ──▶ draw ──▶ 15,000 bytes
                                   ▲
-              warehouse, Shopify ── refreshed in the background
+                   the warehouse ── checked in the background
 ```
 
-The device never talks to Shopify or Gorgias, and holds no key but its own
-token. The contract between the two is
+Every number comes from the Upcroft warehouse, which already holds each
+shop's Shopify and Gorgias data. Neither the device nor the server talks to
+Shopify or Gorgias. The device holds no key but its own token. The contract
+between the two is
 [`../pulseboardfirmware/PROTOCOL.md`](../pulseboardfirmware/PROTOCOL.md).
 
 **Every shop shows example data for now.** The connection to the Upcroft
@@ -84,15 +86,6 @@ example-store.myshopify.com`).
 If the database is deleted, the server no longer knows the device: it shows
 **Needs our help**. Register it again and give it the new token.
 
-To see the eleventh screen, Conversion, add the example Shopify connection.
-It is stored encrypted, so a master key is needed. Stop the server, then:
-
-```bash
-export PULSEBOARD_MASTER_KEY=$(openssl rand -hex 32)     # keep using this value
-cargo run -- shop example-connections example-store.myshopify.com
-PULSEBOARD_BIND=0.0.0.0:8080 cargo run
-```
-
 The database is `pulseboard.db` in the folder you run from.
 
 ## Look at the screens without a device
@@ -115,7 +108,6 @@ pulseboardserver                         run the server
 pulseboardserver shop add <domain> --name <name> --timezone <zone> --currency <code>
 pulseboardserver shop edit <domain> [--name] [--timezone] [--currency] [--rollout on|off]
 pulseboardserver shop list
-pulseboardserver shop example-connections <domain> [off]
 pulseboardserver device register <device> <shop domain>
 pulseboardserver device list
 pulseboardserver device assign <device> <shop domain>
@@ -161,12 +153,10 @@ Read from the environment at start. None is needed to run on your desk.
 |---|---|---|
 | `PULSEBOARD_BIND` | `127.0.0.1:8080` | Address to listen on. Use `0.0.0.0:8080` so a device can reach it. |
 | `PULSEBOARD_DB` | `pulseboard.db` | The SQLite file. |
-| `PULSEBOARD_MASTER_KEY` | none | 64 hex characters. Encrypts stored credentials. Needed to connect any account. |
-| `PULSEBOARD_PUBLIC_URL` | `http://<bind>` | How the outside reaches the server. Used in settings links, OAuth and firmware addresses. |
+| `PULSEBOARD_PUBLIC_URL` | `http://<bind>` | How the outside reaches the server. Used in settings links and firmware addresses. |
 | `PULSEBOARD_ADMIN_TOKEN` | none | The password for signing in to `/admin`, and what `tools/provision.py` uses to register devices. Unset means neither works. |
 | `PULSEBOARD_REFRESH_SECONDS` | `600` | How long a device sleeps between updates. |
 | `PULSEBOARD_FIRMWARE_DIR` | `firmware` | Folder of firmware images for over-the-air updates. |
-| `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` | none | Lets shops connect Shopify, for conversion. |
 | `RUST_LOG` | `info` | Log detail. `info,tower_http=debug` shows every request. |
 
 ## The screens
@@ -197,10 +187,12 @@ measured.
 | 8 | Customers | Share of orders from returning customers, per day | Returning = has ordered before, by Shopify's lifetime order count. Guest checkouts count as new |
 | 9 | Satisfaction | Gorgias support ratings over 7 days, by stars; the top complaint on low ratings | Support ratings only, no product reviews |
 | 10 | Topics | The tags on the most tickets over 7 days | A ticket with two tags counts under each |
-| 11 | Conversion | Share of store visits that end in an order, today | From Shopify's own analytics. Shown once Shopify is connected |
 
 There is no ad screen. We have no source of ad spend for any shop, so the
 server neither asks for it nor shows it.
+
+There is no conversion screen. Store visits are not in the warehouse, and
+the server does not go to Shopify for them.
 
 Rules that hold on every screen:
 
@@ -222,19 +214,20 @@ old, and **Almost ready** before the first numbers exist.
 
 ## Where the numbers come from
 
-- **The warehouse** (Shopify and Gorgias tables): queried with fixed SQL
-  through one trait, `data::warehouse::Warehouse`. The only implementation
-  is `FixtureWarehouse`, the example data. A real Upcroft connection is a
+- **The warehouse, and nothing else.** It holds each shop's Shopify and
+  Gorgias tables. The server never asks Shopify or Gorgias itself, so a shop
+  has no account to connect and the server keeps no login for one.
+- **It is queried with fixed SQL through one trait**,
+  `data::warehouse::Warehouse`. The only implementation is
+  `FixtureWarehouse`, the example data. A real Upcroft connection is a
   second implementation of that trait. Nothing else changes.
 - **Each metric's SQL is its own file** in `src/metrics/sql/`. The SQL has no
   date arithmetic: every boundary (the store's midnight, seven days back, the
   same time last week) is worked out in Rust and passed in.
-- **Sessions and conversion**: Shopify's `shopifyqlQuery`, through the one
-  account a shop can connect.
 
 A background task per shop checks the warehouse every 5 minutes and works the
-screens out again only when it has rebuilt. Sessions are fetched every 30
-minutes. If a fetch fails, the last good numbers stay.
+screens out again only when it has rebuilt. If a fetch fails, the last good
+numbers stay.
 
 The numbers behind each screen are saved as a snapshot. A device request only
 reads a snapshot and draws. It never waits on anything outside.
@@ -245,22 +238,21 @@ reads a snapshot and draws. It never waits on anything outside.
 |---|---|
 | `src/main.rs`, `src/cli.rs` | Start the server, or run one admin command |
 | `src/config.rs`, `src/state.rs` | Settings from the environment; what every handler shares |
-| `src/db/` | The SQLite tables: shops, devices, check-ins, credentials, snapshots |
+| `src/db/` | The SQLite tables: shops, devices, check-ins, snapshots, settings links |
 | `migrations/` | The schema. Add new files; never edit old ones |
 | `src/http/screen.rs` | `GET /devices/screen`: the device's one request |
 | `src/registration.rs` | Registering a device with a shop: the one way a device gets a token |
 | `src/http/firmware.rs` | Firmware downloads |
 | `src/http/admin.rs` | `/admin`: one row per device; the open page updates itself every 30 seconds. Signing in and out (`/admin/login`, `/admin/logout`). `POST /admin/devices`: register a device, for the bench tool |
-| `src/http/settings.rs`, `oauth.rs` | The owner's settings page and the Shopify connection |
+| `src/http/settings.rs` | The owner's settings page |
 | `src/show.rs` | Which screen a device gets, and drawing it from a snapshot |
 | `src/sleep.rs`, `src/ota.rs` | Quiet hours; firmware rollouts |
 | `src/refresher.rs` | The background refresh |
 | `src/data/warehouse.rs` | The warehouse trait |
 | `src/data/fixture/` | The example warehouse and how its rows are generated |
-| `src/data/shopify.rs` | Shopify sessions, for Conversion |
 | `src/metrics/` | One struct per screen, and how it is worked out; `sql/` holds the queries |
 | `src/render/` | Canvas, fonts, the shared frame, one renderer per screen |
-| `src/crypto.rs`, `src/token.rs` | Credential encryption; device tokens and their hashes |
+| `src/token.rs` | Device tokens and their hashes |
 | `tools/bake_fonts.py` | Makes `src/render/fonts.bin` from the TTFs in `assets/fonts/` |
 | `tests/designs/` | The designed screens, as PNGs |
 | `tests/golden/` | The approved renders |
@@ -275,8 +267,6 @@ cargo test
 
 - `tests/e2e.rs` runs a fake device, a fake owner and the admin commands
   against a live server on `127.0.0.1`.
-- `tests/connectors.rs` runs the Shopify connector against a local mock.
-  Nothing leaves the machine.
 - `tests/golden.rs` compares every render with its design in
   `tests/designs/` and with the approved render in `tests/golden/`.
 - `tests/no_secrets.rs` reads every file git would commit, here and in the
@@ -301,8 +291,8 @@ The eight design PNGs are older than some screens. Where the warehouse cannot
 supply what a design showed (why orders are late, stuck parcels, return
 reasons, stock), the screen shows something it can. Those parts are listed in
 `tests/golden.rs` and left out of the comparison. Everything else on those
-screens still has to match. This week, Satisfaction, Topics and Conversion
-have no design PNG: they follow the same layout.
+screens still has to match. This week, Satisfaction and Topics have no
+design PNG: they follow the same layout.
 
 ## Fonts
 
@@ -326,11 +316,11 @@ Bitstream Vera licence for DejaVu) are in `assets/fonts/`.
 
 - **The Upcroft connection.** Everything about that API is undecided. The
   `Warehouse` trait is the one place it plugs in.
-- **Importing a shop's real data.** Until the above, real Shopify sessions
-  would sit beside example sales, so connect a real account only to test the
-  connection itself.
-- **Approvals.** Shopify's protected-data approval has not been applied for.
-  The Shopify connector is tested against a mock only.
+- **Anything straight from Shopify.** A Conversion screen (store visits that
+  end in an order) and the Shopify connection behind it were built and then
+  removed on 16 Dec 2026: the server reads the Upcroft warehouse and nothing
+  else. With them went the encrypted store for a shop's tokens and its
+  master key. They are in the git history (up to commit `2da7253`).
 - **Anything about ad spend.** An Ad return screen and Meta and Google Ads
   connectors were built and then removed on 14 Dec 2026, because there is no
   ad spend to read for any shop. They are in the git history (commit

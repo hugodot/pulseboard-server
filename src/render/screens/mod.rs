@@ -2,7 +2,6 @@
 //! returns a drawn canvas.
 
 pub mod best_sellers;
-pub mod conversion;
 pub mod customers;
 pub mod late_orders;
 pub mod refunds;
@@ -32,7 +31,6 @@ pub fn render(data: &ScreenData, frame: &Frame, thresholds: &Thresholds) -> Canv
         ScreenData::Customers(m) => customers::render(m, frame),
         ScreenData::Satisfaction(m) => satisfaction::render(m, frame, loud),
         ScreenData::Topics(m) => topics::render(m, frame),
-        ScreenData::Conversion(m) => conversion::render(m, frame),
     }
 }
 

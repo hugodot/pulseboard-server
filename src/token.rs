@@ -1,4 +1,4 @@
-//! Token generation and hashing.
+//! Token generation, hashing and comparing.
 //!
 //! The server stores only a hash of each device token and compares hashes on
 //! every request (PROTOCOL.md §1). A leaked database therefore leaks no usable
@@ -21,7 +21,7 @@ pub fn hash(token: &str) -> String {
     to_hex(&digest)
 }
 
-fn to_hex(bytes: &[u8]) -> String {
+pub fn to_hex(bytes: &[u8]) -> String {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut s = String::with_capacity(bytes.len() * 2);
     for &b in bytes {
@@ -29,6 +29,13 @@ fn to_hex(bytes: &[u8]) -> String {
         s.push(HEX[(b & 0x0f) as usize] as char);
     }
     s
+}
+
+// Compare two strings without stopping at the first difference, so the
+// time taken says nothing about where they differ.
+pub fn constant_time_eq(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 #[cfg(test)]
@@ -52,5 +59,12 @@ mod tests {
         assert_ne!(a, b);
         assert_eq!(a.len(), 64);
         assert!(a.len() < 128);
+    }
+
+    #[test]
+    fn strings_compare_whole() {
+        assert!(constant_time_eq("abc", "abc"));
+        assert!(!constant_time_eq("abc", "abd"));
+        assert!(!constant_time_eq("abc", "abcd"));
     }
 }

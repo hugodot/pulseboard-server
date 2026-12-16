@@ -14,8 +14,6 @@ pub enum Error {
     // The caller asked for something that cannot be: a bad argument, a
     // missing shop.
     Invalid(String),
-    // Encryption or decryption failed, or the master key is missing.
-    Crypto(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -26,7 +24,7 @@ impl std::fmt::Display for Error {
             Error::Db(e) => write!(f, "database: {e}"),
             Error::Io(e) => write!(f, "{e}"),
             Error::Json(e) => write!(f, "JSON: {e}"),
-            Error::Upstream(m) | Error::Invalid(m) | Error::Crypto(m) => write!(f, "{m}"),
+            Error::Upstream(m) | Error::Invalid(m) => write!(f, "{m}"),
         }
     }
 }
@@ -46,13 +44,6 @@ impl From<std::io::Error> for Error {
 impl From<serde_json::Error> for Error {
     fn from(e: serde_json::Error) -> Self {
         Error::Json(e)
-    }
-}
-impl From<reqwest::Error> for Error {
-    fn from(e: reqwest::Error) -> Self {
-        // reqwest can put the URL in its message, and a URL can carry a
-        // token. Drop it.
-        Error::Upstream(e.without_url().to_string())
     }
 }
 

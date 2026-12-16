@@ -1,4 +1,4 @@
-//! Work out every warehouse screen for one shop, in one go.
+//! Work out every screen for one shop from the warehouse, in one go.
 
 use chrono::{DateTime, Utc};
 
@@ -12,12 +12,12 @@ use crate::settings::Settings;
 pub struct Computed {
     // The moment and time zone the numbers are for.
     pub frame: TimeFrame,
-    // The ten screens that need only the warehouse.
+    // All ten screens, in the order they are numbered.
     pub screens: Vec<ScreenData>,
 }
 
-// Compute the warehouse screens as of `build_time`, the moment the
-// warehouse was last rebuilt.
+// Compute the screens as of `build_time`, the moment the warehouse was
+// last rebuilt.
 pub async fn warehouse_screens(w: &dyn Warehouse, shop: &Shop, settings: &Settings, build_time: DateTime<Utc>) -> Result<Computed> {
     let f = TimeFrame::new(shop.timezone, build_time);
     let daily = DailyOrders::load(w, shop, &f).await?;
@@ -53,11 +53,12 @@ mod tests {
     }
 
     // The headline check: fixed SQL over the example warehouse gives exactly
-    // the numbers on the designs, for every warehouse screen.
+    // the numbers on the designs, for every screen.
     #[tokio::test]
     async fn the_example_warehouse_reproduces_every_example_screen() {
         let c = computed(&example_shop(), &Settings::default()).await;
-        assert_eq!(c.screens.len(), 10);
+        let kinds: Vec<_> = c.screens.iter().map(|s| s.kind()).collect();
+        assert_eq!(kinds, crate::metrics::ScreenKind::ALL.to_vec());
         for screen in &c.screens {
             assert_eq!(
                 screen,

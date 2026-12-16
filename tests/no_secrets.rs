@@ -2,8 +2,8 @@
 //!
 //! This reads every file git would commit (tracked, or new and not ignored)
 //! in the server and, when it is alongside, the firmware, and looks for the
-//! shapes real credentials have. Test data uses short made-up values
-//! (`shpat-1`) that do not match.
+//! shapes real credentials have. Short made-up values (`shpat-1`) do not
+//! match.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -79,18 +79,6 @@ fn looks_like_a_secret(line: &str) -> Option<&'static str> {
     if line.contains("-----BEGIN") && line.contains("PRIVATE KEY") {
         return Some("a private key");
     }
-    // A master key written out in full next to its name.
-    if let Some(i) = line.find("PULSEBOARD_MASTER_KEY=") {
-        let value = &line[i + "PULSEBOARD_MASTER_KEY=".len()..];
-        let hex = value
-            .trim_matches(['"', '\''])
-            .chars()
-            .take_while(|c| c.is_ascii_hexdigit())
-            .count();
-        if hex >= 64 {
-            return Some("a master key");
-        }
-    }
     None
 }
 
@@ -100,11 +88,9 @@ fn the_shapes_are_recognised() {
     assert!(looks_like_a_secret(&fake("shpat_", 32)).is_some());
     assert!(looks_like_a_secret(&fake("EAA", 120)).is_some());
     assert!(looks_like_a_secret(&fake("ya29.", 60)).is_some());
-    assert!(looks_like_a_secret(&format!("PULSEBOARD_MASTER_KEY={}", "0f".repeat(32))).is_some());
     assert!(looks_like_a_secret("-----BEGIN RSA PRIVATE KEY-----").is_some());
     // Test values, placeholders and ordinary words are fine.
     assert!(looks_like_a_secret("X-Shopify-Access-Token: shpat-1").is_none());
-    assert!(looks_like_a_secret("PULSEBOARD_MASTER_KEY=$(openssl rand -hex 32)").is_none());
     assert!(looks_like_a_secret("the SEAARCH for meaning").is_none());
     assert!(looks_like_a_secret("let leading = Deaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa;").is_none());
 }

@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 // Quoted ETag for a screen, e.g. `"d054b2e7"` (first 8 hex of SHA-256).
 pub fn of(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
-    format!("\"{}\"", crate::crypto::to_hex(&digest[..4]))
+    format!("\"{}\"", crate::token::to_hex(&digest[..4]))
 }
 
 // Does the client's `If-None-Match` header match this ETag? Tolerates a weak
