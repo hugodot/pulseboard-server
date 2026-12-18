@@ -27,6 +27,8 @@ pub async fn example_screens(state: &AppState) -> Result<Vec<(String, Canvas)>> 
     let computed = compute::warehouse_screens(state.warehouse.as_ref(), &shop, &settings, built).await?;
     let f = &computed.frame;
 
+    // The example store's data screens name no shop: they are the approved
+    // renders in `tests/golden`, pixel for pixel.
     let frame = Frame {
         store: None,
         updated: f.updated_label(),
@@ -61,7 +63,7 @@ pub async fn shop_screens(state: &AppState, shop: &Shop) -> Result<Vec<(String, 
     let now = state.clock.now();
     let mut out = vec![(
         "status_hello".to_string(),
-        status::hello(&shop.name, &show::frame(state, shop, now)),
+        status::hello(&shop.name, &show::frame(shop, now)),
     )];
     for kind in show::available(state, shop, &settings).await? {
         if let Some(snapshot) = store::snapshot(&state.db, shop.id, kind).await? {

@@ -150,7 +150,8 @@ pub trait Warehouse: Send + Sync {
     // is worked out for, and the UPDATED time in the footer.
     fn last_build_time<'a>(&'a self, shop: &'a Shop) -> BoxFuture<'a, Result<DateTime<Utc>>>;
 
-    // True for example data: the footer says so instead of naming the store.
+    // True for example data. `/admin` and `status` then say so, and the
+    // numbers never count as too old. The screens themselves do not say.
     fn is_example(&self) -> bool {
         false
     }

@@ -67,12 +67,12 @@ pub async fn screen(State(state): State<AppState>, headers: DeviceHeaders) -> Ap
         refresh = HELLO_SECONDS;
         (
             "hello".to_string(),
-            status::hello(&shop.name, &show::frame(&state, &shop, now)),
+            status::hello(&shop.name, &show::frame(&shop, now)),
         )
     } else if list.is_empty() {
         (
             "getting_ready".to_string(),
-            status::getting_ready(&show::frame(&state, &shop, now)),
+            status::getting_ready(&show::frame(&shop, now)),
         )
     } else {
         let len = list.len() as i64;
@@ -99,7 +99,7 @@ pub async fn screen(State(state): State<AppState>, headers: DeviceHeaders) -> Ap
             Some(snapshot) => show::draw(&state, &shop, &settings, &snapshot, now),
             None => (
                 "getting_ready".to_string(),
-                status::getting_ready(&show::frame(&state, &shop, now)),
+                status::getting_ready(&show::frame(&shop, now)),
             ),
         }
     };

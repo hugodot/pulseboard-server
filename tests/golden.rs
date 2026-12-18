@@ -15,6 +15,11 @@
 //! read from afar"). The designs were not redrawn, so the top 72 rows are
 //! skipped and the rest of each screen is still checked pixel for pixel.
 //!
+//! So is the bottom left corner. The designs have a boxed EXAMPLE DATA label
+//! there. Since 19 Dec 2026 no screen is labelled as example data (Hugo:
+//! "remove the 'example data' label from the screens"): the corner holds the
+//! shop's name, or nothing. The designs were not redrawn for this either.
+//!
 //! To approve new renders after a deliberate change:
 //!
 //!     PULSEBOARD_UPDATE_GOLDEN=1 cargo test --test golden
@@ -35,6 +40,10 @@ type Changed = (usize, usize, usize, usize);
 // The header band: the top rows of every screen, right across. The designs
 // have the old white header there, so it is never compared with them.
 const HEADER: Changed = (0, 0, WIDTH, HEADER_HEIGHT as usize);
+
+// Where the designs have their boxed EXAMPLE DATA label, in the footer. No
+// screen draws it any more, so it is never compared with them.
+const EXAMPLE_LABEL: Changed = (14, 277, 96, 18);
 
 struct Design {
     file: &'static str,
@@ -156,8 +165,9 @@ fn renders_match_their_designs() {
         );
         let ours = canvas.into_screen();
         let theirs = load("designs", design.file).expect("design PNG");
-        // Everything below the header, less the parts that changed on purpose.
-        let mut left_out = vec![HEADER];
+        // Everything below the header, less the old label in the footer and
+        // the parts that changed on purpose.
+        let mut left_out = vec![HEADER, EXAMPLE_LABEL];
         left_out.extend_from_slice(design.changed);
         let (count, map) = compare(&ours, &theirs, &left_out);
         println!("{}: {count} pixels differ", design.file);
@@ -266,6 +276,46 @@ fn every_screen_has_the_black_header() {
                 "{name}: gap under the header"
             );
         }
+    }
+}
+
+#[test]
+fn no_screen_is_labelled_as_example_data() {
+    // The footer's left end: from the edge to where UPDATED can begin.
+    let corner: Changed = (0, 271, 200, HEIGHT - 271);
+    for kind in ScreenKind::ALL {
+        let data = ScreenData::example(kind);
+        // With no shop to name, the corner is empty: no label, no box.
+        let unnamed = screens::render(&data, &Frame::example(), &Thresholds::default()).into_screen();
+        assert_eq!(
+            black_share(&unnamed, corner),
+            0.0,
+            "{kind:?}: something is drawn at the bottom left"
+        );
+        // The design did have the label there, so the check above can fail.
+        if let Some(design) = DESIGNS.iter().find(|d| d.kind == kind) {
+            let theirs = load("designs", design.file).expect("design PNG");
+            assert!(
+                black_share(&theirs, EXAMPLE_LABEL) > 0.2,
+                "{kind:?}: the design's label is not where this test looks"
+            );
+        }
+        // With a shop, its name is there and nothing else: the same picture
+        // as the unnamed one everywhere outside that corner.
+        let frame = Frame {
+            store: Some("Tidebreak Outfitters".into()),
+            ..Frame::example()
+        };
+        let named = screens::render(&data, &frame, &Thresholds::default()).into_screen();
+        assert!(
+            black_share(&named, corner) > 0.0,
+            "{kind:?}: the shop's name is missing"
+        );
+        let (different, _) = compare(&named, &unnamed, &[corner]);
+        assert_eq!(
+            different, 0,
+            "{kind:?}: naming the shop changed more than the corner"
+        );
     }
 }
 

@@ -71,8 +71,9 @@ ties the unit to this shop from its first wake-up.
       Open `previews/contact_sheet.png`. Check the store name in the footer
       and that the numbers look like this shop's.
 
-      *For now every shop shows example data, marked EXAMPLE DATA in the
-      footer, until the warehouse connection is built.*
+      *For now every shop shows example data, until the warehouse
+      connection is built. Nothing on a screen says so: the footer names
+      the shop either way. `/admin` and `status` say it.*
 
 - [ ] **5. Make the settings link** and keep it for the welcome email:
 

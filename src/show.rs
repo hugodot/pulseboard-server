@@ -27,10 +27,9 @@ pub async fn available(state: &AppState, shop: &Shop, settings: &Settings) -> Re
 }
 
 // The footer for a shop's screen whose numbers were built at `built`.
-pub fn frame(state: &AppState, shop: &Shop, built: DateTime<Utc>) -> Frame {
+pub fn frame(shop: &Shop, built: DateTime<Utc>) -> Frame {
     Frame {
-        // Example data says so instead of naming the store.
-        store: (!state.warehouse.is_example()).then(|| shop.name.clone()),
+        store: Some(shop.name.clone()),
         updated: built
             .with_timezone(&shop.timezone)
             .format("%H:%M")
@@ -46,7 +45,7 @@ pub fn is_delayed(state: &AppState, snapshot: &Snapshot, now: DateTime<Utc>) -> 
 // Draw one data screen for a shop from its snapshot. Returns the name to
 // record for it: the screen's key, or `data_delayed`.
 pub fn draw(state: &AppState, shop: &Shop, settings: &Settings, snapshot: &Snapshot, now: DateTime<Utc>) -> (String, Canvas) {
-    let frame = frame(state, shop, snapshot.build_time);
+    let frame = frame(shop, snapshot.build_time);
     if is_delayed(state, snapshot, now) {
         let last = snapshot
             .build_time

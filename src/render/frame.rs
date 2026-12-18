@@ -27,7 +27,7 @@ pub const PANEL_X: i32 = 262;
 // What goes in the footer.
 #[derive(Clone, Debug)]
 pub struct Frame {
-    // The store's name. `None` means the numbers are example data.
+    // The store's name, at the bottom left. `None` leaves that corner empty.
     pub store: Option<String>,
     // When the data was last built, in the store's time zone: `14:30`.
     pub updated: String,
@@ -135,16 +135,11 @@ pub fn footer(c: &mut Canvas, frame: &Frame) {
     let updated = format!("UPDATED {}", frame.updated);
     let updated_x = RIGHT - FOOTER.width(&updated);
     c.text(updated_x, 278, FOOTER, &updated, BLACK);
-    match &frame.store {
-        None => {
-            let label = "EXAMPLE DATA";
-            c.outline(Rect::new(LEFT, 277, FOOTER.width(label) + 12, 18), 2, BLACK);
-            c.text(LEFT + 6, 278, FOOTER, label, BLACK);
-        }
-        Some(name) => {
-            let name = ellipsize(name, FOOTER, updated_x - 16 - LEFT);
-            c.text(LEFT, 278, FOOTER, &name, BLACK);
-        }
+    // Nothing here says whether the numbers are a shop's own or the example
+    // store's: `/admin` and `status` do.
+    if let Some(name) = &frame.store {
+        let name = ellipsize(name, FOOTER, updated_x - 16 - LEFT);
+        c.text(LEFT, 278, FOOTER, &name, BLACK);
     }
 }
 

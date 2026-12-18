@@ -64,7 +64,7 @@ pub async fn screens(State(state): State<AppState>, headers: DeviceHeaders) -> A
         // The very first wake after provisioning: say hello, briefly.
         greeted = true;
         plan.each_seconds = HELLO_SECONDS;
-        let hello = status::hello(&shop.name, &show::frame(&state, &shop, now));
+        let hello = status::hello(&shop.name, &show::frame(&shop, now));
         batch.push(("hello".to_string(), hello.into_screen()));
     } else if !list.is_empty() {
         // Always the first screens of the list, in order. Screens after
@@ -89,7 +89,7 @@ pub async fn screens(State(state): State<AppState>, headers: DeviceHeaders) -> A
                 Some(snapshot) => show::draw(&state, &shop, &settings, &snapshot, now),
                 None => (
                     "getting_ready".to_string(),
-                    status::getting_ready(&show::frame(&state, &shop, now)),
+                    status::getting_ready(&show::frame(&shop, now)),
                 ),
             };
             // A notice, not the screen asked for ("Data delayed", "Almost
@@ -104,7 +104,7 @@ pub async fn screens(State(state): State<AppState>, headers: DeviceHeaders) -> A
         }
     }
     if batch.is_empty() {
-        let ready = status::getting_ready(&show::frame(&state, &shop, now));
+        let ready = status::getting_ready(&show::frame(&shop, now));
         batch.push(("getting_ready".to_string(), ready.into_screen()));
     }
 
