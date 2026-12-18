@@ -4,7 +4,8 @@
 //!
 //! The page carries its own look (warm cream, dark brown, orange) and loads
 //! nothing from another site. The pictures are the example screens, drawn
-//! by the same code that draws for a device.
+//! by the same code that draws for a device, each inside a drawing of the
+//! device itself. The ring beside the Pulseboard name is the Influx logo.
 
 use axum::body::Body;
 use axum::extract::Path;
@@ -77,7 +78,7 @@ const STEPS: [(&str, &str); 3] = [
 
 // The cards under "Made to be left alone": a title, a sentence or two, and
 // the inside of a 24 by 24 line drawing.
-const FACTS: [(&str, &str, &str); 6] = [
+const FACTS: [(&str, &str, &str); 5] = [
     (
         "Easy to read",
         "A black-and-white e-paper screen, 4.2 inches across. It does not glow, and you can read it from across the room.",
@@ -103,22 +104,29 @@ const FACTS: [(&str, &str, &str); 6] = [
         "It runs on its battery and charges by USB&#8209;C. It says so when it needs a charge, and it works while charging.",
         r#"<rect x="3" y="8" width="16" height="8" rx="2"/><path d="M21.5 11v2M6.5 11v2M9.5 11v2"/>"#,
     ),
-    (
-        "Yours to arrange",
-        "It holds five screens at a time. You choose which, and their order, from a private link we send you.",
-        r#"<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>"#,
-    ),
 ];
 
-// A screen's picture inside a drawn device. `extra` adds a class.
+// A screen's picture inside a drawing of the device: the screen, then the
+// speaker, the light, the microphone and the OK button under it, and the
+// two side buttons. `extra` adds a class.
 fn device(kind: ScreenKind, extra: &str) -> String {
     format!(
-        "<figure class=\"device{extra}\"><div class=\"glass\">\
-         <img src=\"{}\" width=\"400\" height=\"300\" alt=\"The {} screen, with example numbers.\">\
-         </div></figure>",
+        "<figure class=\"device{extra}\"><div class=\"body\"><div class=\"glass\">\
+         <img src=\"{}\" width=\"400\" height=\"300\" alt=\"The {} screen, with example numbers.\"></div>\
+         <span class=\"grille\"></span><span class=\"led\"></span><span class=\"mic\"></span><span class=\"ok\"></span>\
+         <span class=\"side side--up\"></span><span class=\"side side--down\"></span></div></figure>",
         picture_path(kind),
         escape(kind.title()),
     )
+}
+
+// The orange ring of the Influx logo, without its lettering: the outline
+// from influx.com's own logo file, 30.76 units across.
+const INFLUX_RING: &str = "M20.3646 22.9248C18.9294 23.8557 17.2227 24.4376 15.3608 24.4376C13.4988 24.4376 11.7921 23.8945 10.3569 22.9248L5.85726 27.4632C8.45617 29.519 11.7921 30.7603 15.3608 30.7603C18.9294 30.7603 22.2653 29.519 24.8643 27.4632L20.3646 22.9248ZM6.32273 15.3995C6.32273 13.5376 6.86579 11.8309 7.83554 10.3957L3.29713 5.85726C1.24127 8.49496 0 11.7921 0 15.3995C0 19.007 1.24127 22.3041 3.29713 24.903L7.83554 20.3646C6.86579 18.9294 6.32273 17.2227 6.32273 15.3995ZM15.3995 0C11.7921 0 8.49496 1.24127 5.89605 3.29713L10.4345 7.83554C11.8697 6.90458 13.5764 6.32273 15.4383 6.32273C17.3002 6.32273 19.007 6.86579 20.4422 7.83554L24.903 3.29713C22.3041 1.24127 18.9682 0 15.3995 0ZM27.4632 5.85726L22.9248 10.3957C23.8557 11.8309 24.4376 13.5376 24.4376 15.3995C24.4376 17.2227 23.8945 18.9682 22.9248 20.4034L27.4632 24.9418C29.519 22.3429 30.7603 19.007 30.7603 15.4383C30.7603 11.8697 29.519 8.49496 27.4632 5.85726Z";
+
+// The ring, to stand beside the Pulseboard name.
+fn logo() -> String {
+    format!("<svg class=\"logo\" viewBox=\"0 0 30.7603 30.7603\" role=\"img\" aria-label=\"Influx\"><path d=\"{INFLUX_RING}\"/></svg>")
 }
 
 fn document() -> String {
@@ -159,22 +167,23 @@ fn document() -> String {
         })
         .collect();
     let hero = device(HERO, " device--hero");
+    let logo = logo();
 
     format!(
         r#"<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<meta name="description" content="Pulseboard is a small e-paper display that shows an online store's numbers.">
+<meta name="description" content="Pulseboard is a passive e-paper display that shows an online store's numbers.">
 <title>Pulseboard</title><style>{STYLE}</style></head>
 <body>
-<header class="bar"><div class="wrap"><a class="mark" href="/about">Pulseboard</a></div></header>
+<header class="bar"><div class="wrap"><a class="mark" href="/about">{logo}Pulseboard</a></div></header>
 <main>
 <section class="hero"><div class="wrap hero-grid">
 <div class="hero-copy">
 <ul class="points"><li>E-paper screen</li><li>No app</li><li>No account</li></ul>
 <h1>Your store's numbers, on your desk.</h1>
-<p class="lead">Pulseboard is a small e-paper display for an online store. It sits on a desk and shows today's sales, late orders and how fast customers are getting a reply. It keeps itself up to date.</p>
+<p class="lead">Pulseboard is a passive e-paper display for online stores. It sits on a desk and shows today's sales, late orders and how fast customers are getting a reply, and automatically updates this data.</p>
 </div>
 {hero}
 </div></section>
@@ -200,7 +209,7 @@ fn document() -> String {
 {facts}</div>
 </div></section>
 </main>
-<footer class="foot"><div class="wrap"><span class="mark">Pulseboard</span><p>The screens on this page show example numbers, not a real store's.</p></div></footer>
+<footer class="foot"><div class="wrap"><span class="mark">{logo}Pulseboard</span><p>The screens on this page show example numbers, not a real store's.</p></div></footer>
 </body></html>
 "#
     )
@@ -229,7 +238,7 @@ section { padding: 56px 0; }
 .bar .wrap { display: flex; align-items: center; min-height: 64px; }
 .mark { display: inline-flex; align-items: center; gap: 10px; color: #fff; font-size: 22px; line-height: 1; font-weight: 500;
         letter-spacing: -0.2px; text-decoration: none; }
-.mark::before { content: ""; width: 12px; height: 12px; border-radius: 3px; background: var(--orange); }
+.logo { flex: none; width: 24px; height: 24px; fill: var(--orange); }
 a.mark:focus-visible { outline: 2px solid var(--orange); outline-offset: 4px; }
 
 .hero-grid { display: grid; gap: 48px; align-items: center; }
@@ -240,15 +249,33 @@ a.mark:focus-visible { outline: 2px solid var(--orange); outline-offset: 4px; }
 .points li:not(:last-child)::after { content: ""; width: 1px; height: 14px; margin-left: 12px; background: var(--orange); }
 .lead { font-size: 20px; line-height: 28px; }
 
-.device { width: fit-content; max-width: 100%; margin: 0 auto; padding: 12px; background: #fff; border: 1px solid var(--line);
-          border-radius: 16px; box-shadow: 0 24px 48px -24px rgba(27, 21, 19, 0.35); }
-.device--hero { padding: 18px; border-radius: 22px; }
-.glass { isolation: isolate; overflow: hidden; border-radius: 3px; background: #EEECE4;
-         box-shadow: 0 0 0 1px rgba(27, 21, 19, 0.18); }
-.glass img { display: block; width: 400px; max-width: 100%; height: auto; mix-blend-mode: multiply; }
+/* The device, drawn to the real one's proportions: a square white body, the screen at the top, and under it the
+   speaker, the light, the microphone and the round OK button. The two side buttons are on the right edge. At
+   full size the body is 452 pixels square and the screen exactly 400 by 300. Every part is placed as a share of
+   the body, so a narrow window shrinks the whole device together. */
+.device { width: min(100%, 452px); margin: 0 auto; }
+.body { position: relative; aspect-ratio: 1; border-radius: 4.6%; background: linear-gradient(#fff, #F3F2EE);
+        box-shadow: 0 0 0 1px #DBD8D1, inset 0 0 0 2px #fff, 0 28px 48px -24px rgba(27, 21, 19, 0.4); }
+.body span { position: absolute; }
+.glass { position: absolute; left: calc(100% * 26 / 452); top: calc(100% * 24 / 452); width: calc(100% * 400 / 452);
+         aspect-ratio: 4 / 3; isolation: isolate; overflow: hidden; border-radius: 3.5% / 4.667%; background: #E9E9E5;
+         box-shadow: 0 0 0 1px #CFCCC5, 0 0 0 3px #F0EFEB; }
+.glass img { display: block; width: 100%; height: 100%; mix-blend-mode: multiply; }
+.glass::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+                box-shadow: inset 0 1px 3px rgba(27, 21, 19, 0.3); }
+.grille { left: 8.8%; top: 85.8%; width: 17.94%; height: 7.16%;
+          background: radial-gradient(circle closest-side, #2B2623 0 30%, transparent 37%) 0 0 / calc(100% / 6) calc(100% / 3); }
+.led, .mic, .ok { aspect-ratio: 1; border-radius: 50%; }
+.led { left: 27.85%; top: 89.15%; width: 0.8%; background: #C9C6BF; }
+.mic { left: 78.03%; top: 89.1%; width: 0.9%; background: #2B2623; }
+.ok { right: 5.4%; bottom: 5.85%; width: 9.2%; background: linear-gradient(#fff, #F1F0EC);
+      box-shadow: inset 0 0 0 1px #CFCCC5, 0 0 0 3px #F6F5F2, 0 0 0 4px #D3D0C9; }
+.side { left: 100%; width: 0.8%; border-radius: 0 3px 3px 0; background: #EFEDE8; box-shadow: 0 0 0 1px #DBD8D1; }
+.side--up { top: 61.2%; height: 12.7%; }
+.side--down { top: 76.9%; height: 11.9%; }
 /* A screen is 400 pixels wide. Shown at that size or on a sharp display, keep its pixels square. A narrow
    window on an ordinary display shrinks it, and there the browser's smoothing reads better. */
-@media (min-width: 520px), (min-resolution: 2dppx) { .glass img { image-rendering: pixelated; } }
+@media (min-width: 540px), (min-resolution: 2dppx) { .glass img { image-rendering: pixelated; } }
 
 .step-grid { display: grid; gap: 20px; max-width: 640px; margin: 40px auto 0; list-style: none; }
 .step { --accent: #587322; display: flex; flex-direction: column; gap: 18px; padding: 32px; border-radius: 8px;
@@ -258,7 +285,7 @@ a.mark:focus-visible { outline: 2px solid var(--orange); outline-offset: 4px; }
 .step p:last-child, .info p, .fact p { font-size: 16px; line-height: 22px; }
 
 .screens { background: #fff; }
-.card-grid { display: grid; grid-template-columns: minmax(0, 484px); justify-content: center; gap: 24px; margin-top: 48px; }
+.card-grid { display: grid; grid-template-columns: minmax(0, 494px); justify-content: center; gap: 24px; margin-top: 48px; }
 .card { overflow: hidden; background: var(--cream); border: 1px solid var(--line); border-radius: 10px; }
 .photo { padding: 16px; background: var(--bone); }
 .info { display: flex; flex-direction: column; gap: 8px; padding: 24px 28px 28px; }
@@ -288,20 +315,27 @@ a.mark:focus-visible { outline: 2px solid var(--orange); outline-offset: 4px; }
 .foot { padding: 40px 0; color: var(--line); background: var(--ink); font-size: 14px; line-height: 20px; }
 .foot .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 32px; }
 
+/* Five cards: in rows of two or three, with the last row centred. */
 @media (min-width: 640px) {
-  .photo { padding: 28px; }
-  .fact-grid { grid-template-columns: repeat(2, 1fr); }
+  .photo { padding: 20px; }
+  .fact-grid { grid-template-columns: repeat(4, 1fr); }
+  .fact { grid-column: span 2; }
+  .fact:nth-child(5) { grid-column: 2 / span 2; }
 }
 @media (min-width: 1040px) {
   h1 { font-size: 56px; line-height: 54px; }
   h2 { font-size: 40px; line-height: 42px; }
   section { padding: 80px 0; }
   .wrap { width: min(100% - 120px, 1320px); }
-  .hero-grid { grid-template-columns: minmax(0, 500px) auto; justify-content: space-between; }
+  .hero-grid { grid-template-columns: minmax(0, 500px) 452px; justify-content: space-between; }
   .device--hero { margin: 0; }
   .step-grid { grid-template-columns: repeat(3, 1fr); max-width: none; }
-  .card-grid { grid-template-columns: repeat(2, 484px); }
-  .fact-grid { grid-template-columns: repeat(3, 1fr); }
+  .fact-grid { grid-template-columns: repeat(6, 1fr); }
+  .fact:nth-child(4) { grid-column: 2 / span 2; }
+  .fact:nth-child(5) { grid-column: span 2; }
+}
+@media (min-width: 1140px) {
+  .card-grid { grid-template-columns: repeat(2, 494px); }
 }
 "#;
 
