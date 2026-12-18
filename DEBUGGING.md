@@ -160,6 +160,8 @@ With `cargo`, put the command after `--`. On Fly, run it with
 
 | Address | Use |
 |---|---|
+| `/` | Sends a visitor to `/about` |
+| `/about` | What a Pulseboard is, for anyone. No sign-in. Its pictures are example screens, such as `/about/screens/sales_today.png` |
 | `/healthz` | Answers `ok`. Is the server up? On Fly it also wakes a sleeping machine |
 | `/admin` | One row per device. Sign in with the admin token; it lasts a week. Updates itself every 30 seconds |
 | `POST /connectiontest` | Only writes "connection test received" to the log. For the firmware's connection-test option |

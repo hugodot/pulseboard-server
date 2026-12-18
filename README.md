@@ -267,6 +267,7 @@ reads a snapshot and draws. It never waits on anything outside.
 | `src/http/firmware.rs` | Firmware downloads |
 | `src/http/admin.rs` | `/admin`: one row per device; the open page updates itself every 30 seconds. Signing in and out (`/admin/login`, `/admin/logout`). `POST /admin/devices`: register a device, for the bench tool |
 | `src/http/settings.rs` | The owner's settings page |
+| `src/http/about.rs` | `/about`: the page anyone can read, with pictures of a few example screens. `/` sends a visitor there |
 | `src/show.rs` | Which screen a device gets, and drawing it from a snapshot |
 | `src/sleep.rs`, `src/ota.rs` | Quiet hours; firmware rollouts |
 | `src/refresher.rs` | The background refresh |

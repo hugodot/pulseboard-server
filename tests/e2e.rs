@@ -11,9 +11,10 @@ use pulseboardserver::data::warehouse::{BoxFuture, Param, Row, Warehouse};
 use pulseboardserver::db::shops::Shop;
 use pulseboardserver::db::{self, devices, shops, store};
 use pulseboardserver::error::Result;
-use pulseboardserver::metrics::{ScreenData, ScreenKind};
+use pulseboardserver::http::about;
+use pulseboardserver::metrics::{ScreenData, ScreenKind, Thresholds};
 use pulseboardserver::render::frame::Frame;
-use pulseboardserver::render::screens::status;
+use pulseboardserver::render::screens::{self, status};
 use pulseboardserver::settings::Settings;
 use pulseboardserver::state::AppState;
 use pulseboardserver::{cli, http, refresher, show};
@@ -1291,6 +1292,48 @@ async fn there_is_no_account_to_connect() {
         .to_vec();
     assert!(cli::run(&server.state, &args).await.is_err());
     assert!(!cli::USAGE.contains("example-connections") && !cli::USAGE.contains("Shopify"));
+}
+
+#[tokio::test]
+async fn the_root_sends_a_visitor_to_the_about_page() {
+    let server = Server::start(Config::for_tests(), true).await;
+    let get = |path: String| server.http.get(format!("{}{path}", server.base)).send();
+
+    // Nothing lives at the root itself.
+    let reply = get("/".into()).await.unwrap();
+    assert_eq!(reply.status(), 307);
+    assert_eq!(header(&reply, "location"), "/about");
+
+    // The page needs no sign-in.
+    let reply = get("/about".into()).await.unwrap();
+    assert_eq!(reply.status(), 200);
+    assert!(header(&reply, "content-type").starts_with("text/html"));
+    let page = reply.text().await.unwrap();
+    assert!(page.contains("<title>Pulseboard</title>"));
+
+    // Each picture on it is an example screen, pixel for pixel what a
+    // device would be sent.
+    for kind in about::SHOWN.into_iter().chain([about::HERO]) {
+        let path = about::picture_path(kind);
+        assert!(page.contains(&format!("src=\"{path}\"")), "{kind:?}");
+        let reply = get(path).await.unwrap();
+        assert_eq!(reply.status(), 200, "{kind:?}");
+        assert_eq!(header(&reply, "content-type"), "image/png");
+        let drawn = pulseboardserver::render::png::decode(&reply.bytes().await.unwrap()).unwrap();
+        let expected = screens::render(
+            &ScreenData::example(kind),
+            &Frame::example(),
+            &Thresholds::default(),
+        )
+        .into_screen();
+        assert!(drawn == expected, "{kind:?}");
+    }
+
+    // Only the data screens have a picture, and only as a PNG.
+    for file in ["conversion.png", "status_hello.png", "sales_today"] {
+        let reply = get(format!("/about/screens/{file}")).await.unwrap();
+        assert_eq!(reply.status(), 404, "{file}");
+    }
 }
 
 #[tokio::test]

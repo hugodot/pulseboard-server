@@ -1,6 +1,7 @@
 //! HTTP surface: the device endpoints, firmware downloads, the admin status
-//! page and the merchant settings page.
+//! page, the merchant settings page and the about page.
 
+pub mod about;
 pub mod admin;
 pub mod extract;
 pub mod firmware;
@@ -11,6 +12,7 @@ pub mod settings;
 
 use axum::Router;
 use axum::http::StatusCode;
+use axum::response::Redirect;
 use axum::routing::{get, post};
 use tower_http::trace::TraceLayer;
 
@@ -18,7 +20,10 @@ use crate::state::AppState;
 
 pub fn router(state: AppState) -> Router {
     Router::new()
+        // Anyone.
         .route("/", get(root))
+        .route("/about", get(about::page))
+        .route("/about/screens/{file}", get(about::screen))
         .route("/healthz", get(healthz))
         .route("/connectiontest", post(connection_test))
         // The device. It has one request; it never registers itself.
@@ -38,8 +43,9 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
-async fn root() -> &'static str {
-    "Pulseboard server\n"
+// Nothing lives at the root itself. A visitor gets the about page.
+async fn root() -> Redirect {
+    Redirect::temporary("/about")
 }
 
 // Liveness probe.
