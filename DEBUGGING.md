@@ -132,7 +132,7 @@ server is telling the device to sleep until the shop's morning.
 
 ### Settings that help when debugging
 
-All settings come from the environment. README.md has the full list.
+All settings come from the environment. `src/config.rs` has the full list.
 
 | Variable | Use |
 |---|---|

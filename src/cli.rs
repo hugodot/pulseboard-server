@@ -44,7 +44,7 @@ Settings and checks
                                          write every screen as a PNG (default folder: previews)
   backup <file>                          copy the database to a new file, safely, while the server runs
 
-Configuration is read from the environment. See README.md.
+Configuration is read from the environment. See src/config.rs.
 ";
 
 // The value after `--name`, removed from `args` along with the flag.

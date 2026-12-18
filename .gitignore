@@ -10,3 +10,5 @@
 .env
 .env.*
 factory_records.csv
+# Files macOS leaves in every folder it shows in Finder.
+.DS_Store
