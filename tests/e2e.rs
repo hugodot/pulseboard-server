@@ -1283,7 +1283,18 @@ async fn there_is_no_account_to_connect() {
         .map(String::from)
         .to_vec();
     assert!(cli::run(&server.state, &args).await.is_err());
-    assert!(!cli::USAGE.contains("example-connections") && !cli::USAGE.contains("Shopify"));
+    for help in [
+        &["help"][..],
+        &["shop", "--help"],
+        &["shop", "add", "--help"],
+    ] {
+        let args: Vec<String> = help.iter().map(|s| s.to_string()).collect();
+        let help = cli::run(&server.state, &args).await.unwrap();
+        assert!(
+            !help.contains("example-connections") && !help.contains("Shopify"),
+            "{help}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -1698,7 +1709,7 @@ async fn the_admin_commands_cover_a_units_whole_life() {
             .await
             .unwrap_err()
             .to_string()
-            .contains("the shop's name")
+            .contains("<shop name>")
     );
     assert!(
         run(&["device", "register", "AA:BB:CC:DD:EE:03", "Nobody"])
@@ -1764,7 +1775,7 @@ async fn the_admin_commands_cover_a_units_whole_life() {
             .await
             .unwrap_err()
             .to_string()
-            .contains("unknown command")
+            .contains("unrecognized subcommand 'frobnicate'")
     );
     // The broken unit can be put back into service by registering it again.
     assert!(

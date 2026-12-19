@@ -9,6 +9,8 @@ edition = "2024"
 # Storage and upstream HTTP (sqlx, reqwest) are added when those seams are wired
 # to real backends — see the TODOs in devices/repo.rs and data/.
 [dependencies]
+# The command line: reads the admin commands and writes their help.
+clap = { version = "4.6", features = ["derive"] }
 axum = { version = "0.8", features = ["form", "query"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
 tower-http = { version = "0.6", features = ["trace"] }

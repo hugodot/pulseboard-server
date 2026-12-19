@@ -58,5 +58,7 @@ device with the shop and prints its token, once.
 ## Every command
 
 ```bash
-cargo run -- help
+cargo run -- help                  # the commands
+cargo run -- device --help         # the commands for devices
+cargo run -- shop add --help       # one command and its options
 ```

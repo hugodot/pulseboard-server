@@ -4,15 +4,19 @@
 //! and the settings pages until Ctrl-C. With any other argument it runs one
 //! admin command and exits. See `pulseboardserver help`.
 
+use clap::Parser;
+use pulseboardserver::cli::{self, Cli, Command};
 use pulseboardserver::config::Config;
 use pulseboardserver::state::AppState;
-use pulseboardserver::{cli, http, refresher};
+use pulseboardserver::{http, refresher};
 use tracing_subscriber::{EnvFilter, fmt};
 
 #[tokio::main]
 async fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let serving = args.is_empty() || args[0] == "serve";
+    // Asked for help or the version, or given a command line it cannot
+    // read, clap prints what is needed and the program ends here.
+    let command = Cli::parse().command;
+    let serving = matches!(command, None | Some(Command::Serve));
     // Admin commands print their own output; keep the log out of the way.
     let default_level = if serving { "info" } else { "warn" };
     fmt()
@@ -20,20 +24,14 @@ async fn main() {
         .with_writer(std::io::stderr)
         .init();
 
-    if matches!(
-        args.first().map(String::as_str),
-        Some("help" | "--help" | "-h")
-    ) {
-        print!("{}", cli::USAGE);
-        return;
-    }
     let result = async {
         let state = AppState::build(Config::from_env()?).await?;
-        if serving {
-            serve(state).await
-        } else {
-            print!("{}", cli::run(&state, &args).await?);
-            Ok(())
+        match command {
+            None | Some(Command::Serve) => serve(state).await,
+            Some(command) => {
+                print!("{}", cli::execute(&state, command).await?);
+                Ok(())
+            }
         }
     }
     .await;
