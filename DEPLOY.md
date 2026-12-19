@@ -96,7 +96,7 @@ project talks to this server with the admin token (ONBOARDING.md). To
 register one by hand instead and get its token:
 
 ```bash
-fly ssh console -C "pulseboardserver device register AA:BB:CC:DD:EE:FF tidebreak-outfitters.myshopify.com"
+fly ssh console -C "pulseboardserver device register AA:BB:CC:DD:EE:FF Tidebreak Outfitters"
 ```
 
 ### Pausing it
@@ -215,7 +215,7 @@ in `/var/lib/pulseboard/backups`. Copy them off the machine.
 4. Then roll it out shop by shop:
 
    ```bash
-   pulseboardserver shop edit some-shop.myshopify.com --rollout on
+   pulseboardserver shop edit "Some Shop" --rollout on
    ```
 
 A device only gets the address if it reports an older version, so leaving a
@@ -225,9 +225,9 @@ device goes back to the old one by itself.
 ## After the first deploy
 
 ```bash
-pulseboardserver shop add tidebreak-outfitters.myshopify.com \
-    --name "Tidebreak Outfitters" --timezone America/New_York --currency USD
-pulseboardserver settings-link tidebreak-outfitters.myshopify.com
+pulseboardserver shop add "Tidebreak Outfitters" \
+    --timezone America/New_York --currency USD
+pulseboardserver settings-link "Tidebreak Outfitters"
 ```
 
 Then open `https://api.pulseboard.example/admin` and sign in with the admin

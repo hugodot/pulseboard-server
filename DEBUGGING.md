@@ -200,7 +200,7 @@ no row: it does not go online. `screen` is the one the device was on.
 On a local server, register a made-up device and ask for its screens:
 
 ```bash
-cargo run -- device register AA:BB:CC:DD:EE:01 <shop domain>      # prints a token
+cargo run -- device register AA:BB:CC:DD:EE:01 <shop name>        # prints a token
 curl -i -o screens.bin http://127.0.0.1:8080/devices/screens \
     -H "Authorization: Bearer <the token>" \
     -H "X-Device-Mac: AA:BB:CC:DD:EE:01" -H "X-Firmware-Version: 0.6.0" \

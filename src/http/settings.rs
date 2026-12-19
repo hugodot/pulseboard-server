@@ -293,7 +293,7 @@ pub async fn save(State(state): State<AppState>, Path(link): Path<String>, Form(
     // Handling time and tags change the numbers themselves: work them out
     // again now, so the device's next wake-up has them.
     refresher::refresh_shop(&state, &shop, true).await;
-    tracing::info!(shop = %shop.domain, "settings saved");
+    tracing::info!(shop = %shop.name, "settings saved");
     Ok(Redirect::to(&format!("/s/{link}?saved=1")).into_response())
 }
 

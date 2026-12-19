@@ -11,9 +11,8 @@ use crate::settings::Settings;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shop {
     pub id: i64,
-    // The Shopify domain: `tidebreak-outfitters.myshopify.com`.
-    pub domain: String,
-    // The name on the device's footer.
+    // The name on the device's footer, and how a command says which shop it
+    // means. No two shops share one.
     pub name: String,
     pub timezone: Tz,
     pub currency: String,
@@ -25,7 +24,6 @@ fn from_row(row: &sqlx::sqlite::SqliteRow) -> Result<Shop> {
     let timezone: String = row.get("timezone");
     Ok(Shop {
         id: row.get("id"),
-        domain: row.get("domain"),
         name: row.get("name"),
         timezone: parse_timezone(&timezone)?,
         currency: row.get("currency"),
@@ -51,47 +49,56 @@ fn check_currency(code: &str) -> Result<String> {
     }
 }
 
-fn check_domain(domain: &str) -> Result<String> {
-    let domain = domain.trim().to_ascii_lowercase();
-    let ok = !domain.is_empty()
-        && domain.len() <= 120
-        && domain
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-');
-    if ok {
-        Ok(domain)
+// A name as it is kept: no space at either end, and one space between words.
+// So `shop add Tidebreak Outfitters`, typed without quotes, means the same as
+// with them.
+fn check_name(name: &str) -> Result<String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() {
+        Err(invalid("the shop needs a name"))
+    } else if name.chars().count() > 120 {
+        Err(invalid("the shop's name is too long"))
     } else {
-        Err(invalid("the shop domain looks wrong"))
+        Ok(name)
     }
 }
 
-pub async fn add(pool: &SqlitePool, domain: &str, name: &str, timezone: &str, currency: &str) -> Result<Shop> {
-    let domain = check_domain(domain)?;
+pub async fn add(pool: &SqlitePool, name: &str, timezone: &str, currency: &str) -> Result<Shop> {
+    let name = check_name(name)?;
     let currency = check_currency(currency)?;
     parse_timezone(timezone)?;
-    if name.trim().is_empty() {
-        return Err(invalid("the shop needs a name"));
+    if let Some(taken) = by_name(pool, &name).await? {
+        return Err(invalid(format!(
+            "there is already a shop called {}",
+            taken.name
+        )));
     }
-    if by_domain(pool, &domain).await?.is_some() {
-        return Err(invalid(format!("{domain} already exists")));
-    }
-    sqlx::query("INSERT INTO shops (domain, name, timezone, currency, created_at) VALUES (?, ?, ?, ?, ?)")
-        .bind(&domain)
-        .bind(name.trim())
+    sqlx::query("INSERT INTO shops (name, timezone, currency, created_at) VALUES (?, ?, ?, ?)")
+        .bind(&name)
         .bind(timezone)
         .bind(&currency)
         .bind(ts(Utc::now()))
         .execute(pool)
         .await?;
-    Ok(by_domain(pool, &domain).await?.expect("just inserted"))
+    Ok(by_name(pool, &name).await?.expect("just inserted"))
 }
 
-// Change any of a shop's details. `None` leaves a field as it is.
-pub async fn edit(pool: &SqlitePool, domain: &str, name: Option<&str>, timezone: Option<&str>, currency: Option<&str>, ota_rollout: Option<bool>) -> Result<Shop> {
-    let shop = require(pool, domain).await?;
-    let name = name.map(str::trim).unwrap_or(&shop.name).to_string();
-    if name.is_empty() {
-        return Err(invalid("the shop needs a name"));
+// Change any of the details of the shop called `name`. `None` leaves a field
+// as it is.
+pub async fn edit(pool: &SqlitePool, name: &str, new_name: Option<&str>, timezone: Option<&str>, currency: Option<&str>, ota_rollout: Option<bool>) -> Result<Shop> {
+    let shop = require(pool, name).await?;
+    let name = match new_name {
+        Some(new) => check_name(new)?,
+        None => shop.name.clone(),
+    };
+    // Changing only the capitals of its own name is fine.
+    if let Some(taken) = by_name(pool, &name).await?
+        && taken.id != shop.id
+    {
+        return Err(invalid(format!(
+            "there is already a shop called {}",
+            taken.name
+        )));
     }
     let timezone = match timezone {
         Some(tz) => {
@@ -112,12 +119,13 @@ pub async fn edit(pool: &SqlitePool, domain: &str, name: Option<&str>, timezone:
         .bind(shop.id)
         .execute(pool)
         .await?;
-    require(pool, domain).await
+    Ok(by_id(pool, shop.id).await?.expect("just updated"))
 }
 
-pub async fn by_domain(pool: &SqlitePool, domain: &str) -> Result<Option<Shop>> {
-    let row = sqlx::query("SELECT * FROM shops WHERE domain = ?")
-        .bind(domain.trim().to_ascii_lowercase())
+// The shop with this name. Capitals do not matter.
+pub async fn by_name(pool: &SqlitePool, name: &str) -> Result<Option<Shop>> {
+    let row = sqlx::query("SELECT * FROM shops WHERE name = ? COLLATE NOCASE")
+        .bind(name.split_whitespace().collect::<Vec<_>>().join(" "))
         .fetch_optional(pool)
         .await?;
     row.as_ref().map(from_row).transpose()
@@ -131,15 +139,15 @@ pub async fn by_id(pool: &SqlitePool, id: i64) -> Result<Option<Shop>> {
     row.as_ref().map(from_row).transpose()
 }
 
-// The shop, or an error that names it.
-pub async fn require(pool: &SqlitePool, domain: &str) -> Result<Shop> {
-    by_domain(pool, domain)
+// The shop called `name`, or an error that names it.
+pub async fn require(pool: &SqlitePool, name: &str) -> Result<Shop> {
+    by_name(pool, name)
         .await?
-        .ok_or_else(|| invalid(format!("no shop called {domain}. Add it with: shop add")))
+        .ok_or_else(|| invalid(format!("no shop called {name}. See them with: shop list")))
 }
 
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Shop>> {
-    let rows = sqlx::query("SELECT * FROM shops ORDER BY domain")
+    let rows = sqlx::query("SELECT * FROM shops ORDER BY name COLLATE NOCASE")
         .fetch_all(pool)
         .await?;
     rows.iter().map(from_row).collect()
@@ -181,29 +189,63 @@ mod tests {
         let pool = db::open(":memory:").await.unwrap();
         let shop = add(
             &pool,
-            "Tidebreak-Outfitters.myshopify.com",
-            "Tidebreak Outfitters",
+            "  Tidebreak   Outfitters ",
             "America/New_York",
             "usd",
         )
         .await
         .unwrap();
-        assert_eq!(shop.domain, "tidebreak-outfitters.myshopify.com");
+        assert_eq!(shop.name, "Tidebreak Outfitters");
         assert_eq!(shop.currency, "USD");
+        // A name is taken whatever its capitals.
         assert!(
-            add(&pool, &shop.domain, "Again", "UTC", "USD")
+            add(&pool, "tidebreak outfitters", "UTC", "USD")
                 .await
-                .is_err()
+                .unwrap_err()
+                .to_string()
+                .contains("already a shop called Tidebreak Outfitters")
+        );
+        assert!(add(&pool, "Other", "Mars/Olympus", "USD").await.is_err());
+        assert!(add(&pool, "  ", "UTC", "USD").await.is_err());
+
+        // A shop is found by its name, however it is typed.
+        assert_eq!(
+            require(&pool, "TIDEBREAK  outfitters").await.unwrap().id,
+            shop.id
         );
         assert!(
-            add(&pool, "other.myshopify.com", "Other", "Mars/Olympus", "USD")
+            require(&pool, "Nobody")
                 .await
-                .is_err()
+                .unwrap_err()
+                .to_string()
+                .contains("no shop called Nobody")
+        );
+
+        // It can change the capitals of its own name, but not take another's.
+        let other = add(&pool, "Second Shop", "UTC", "USD").await.unwrap();
+        assert!(
+            edit(
+                &pool,
+                "Second Shop",
+                Some("tidebreak outfitters"),
+                None,
+                None,
+                None
+            )
+            .await
+            .is_err()
+        );
+        let shouted = edit(&pool, "Second Shop", Some("SECOND SHOP"), None, None, None)
+            .await
+            .unwrap();
+        assert_eq!(
+            (shouted.id, shouted.name.as_str()),
+            (other.id, "SECOND SHOP")
         );
 
         let edited = edit(
             &pool,
-            &shop.domain,
+            "Tidebreak Outfitters",
             Some("Tidebreak"),
             None,
             Some("CAD"),
@@ -220,15 +262,26 @@ mod tests {
             ("Tidebreak", "CAD", true)
         );
         assert_eq!(edited.timezone, chrono_tz::America::New_York);
-        assert_eq!(list(&pool).await.unwrap().len(), 1);
+        // The old name no longer finds it. The list is in order of name.
+        assert!(
+            by_name(&pool, "Tidebreak Outfitters")
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let names: Vec<String> = list(&pool)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|s| s.name)
+            .collect();
+        assert_eq!(names, ["SECOND SHOP", "Tidebreak"]);
     }
 
     #[tokio::test]
     async fn settings_default_then_save() {
         let pool = db::open(":memory:").await.unwrap();
-        let shop = add(&pool, "a.myshopify.com", "A", "UTC", "USD")
-            .await
-            .unwrap();
+        let shop = add(&pool, "A", "UTC", "USD").await.unwrap();
         assert_eq!(settings(&pool, shop.id).await.unwrap(), Settings::default());
         let mut s = Settings {
             handling_days: 3,

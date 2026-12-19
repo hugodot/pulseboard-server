@@ -384,12 +384,8 @@ mod tests {
     #[tokio::test]
     async fn register_move_swap_revoke() {
         let pool = db::open(":memory:").await.unwrap();
-        let shop = shops::add(&pool, "a.myshopify.com", "A", "UTC", "USD")
-            .await
-            .unwrap();
-        let other = shops::add(&pool, "b.myshopify.com", "B", "UTC", "USD")
-            .await
-            .unwrap();
+        let shop = shops::add(&pool, "A", "UTC", "USD").await.unwrap();
+        let other = shops::add(&pool, "B", "UTC", "USD").await.unwrap();
 
         let new = register(&pool, "aa:bb:cc:dd:ee:01", shop.id).await.unwrap();
         let dev = new.device;
@@ -436,12 +432,8 @@ mod tests {
     #[tokio::test]
     async fn registering_again_gives_a_new_token_and_stops_the_old_one() {
         let pool = db::open(":memory:").await.unwrap();
-        let a = shops::add(&pool, "a.myshopify.com", "A", "UTC", "USD")
-            .await
-            .unwrap();
-        let b = shops::add(&pool, "b.myshopify.com", "B", "UTC", "USD")
-            .await
-            .unwrap();
+        let a = shops::add(&pool, "A", "UTC", "USD").await.unwrap();
+        let b = shops::add(&pool, "B", "UTC", "USD").await.unwrap();
         let first = register(&pool, "AA:BB:CC:DD:EE:03", a.id).await.unwrap();
         let sent = Sent {
             screen: "late_orders",
@@ -478,9 +470,7 @@ mod tests {
     #[tokio::test]
     async fn a_revoked_unit_comes_back_or_is_removed() {
         let pool = db::open(":memory:").await.unwrap();
-        let shop = shops::add(&pool, "a.myshopify.com", "A", "UTC", "USD")
-            .await
-            .unwrap();
+        let shop = shops::add(&pool, "A", "UTC", "USD").await.unwrap();
         let unit = register(&pool, "AA:BB:CC:DD:EE:05", shop.id)
             .await
             .unwrap()
@@ -517,9 +507,7 @@ mod tests {
     #[tokio::test]
     async fn check_ins_update_the_device_and_keep_history() {
         let pool = db::open(":memory:").await.unwrap();
-        let shop = shops::add(&pool, "a.myshopify.com", "A", "UTC", "USD")
-            .await
-            .unwrap();
+        let shop = shops::add(&pool, "A", "UTC", "USD").await.unwrap();
         let dev = register(&pool, "aa:bb:cc:dd:ee:04", shop.id)
             .await
             .unwrap()

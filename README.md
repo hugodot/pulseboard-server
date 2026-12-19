@@ -29,12 +29,12 @@ the setting there is no admin page.
 In a second terminal, while the server runs:
 
 ```bash
-cargo run -- shop add example-store.myshopify.com \
-    --name "Example Store" --timezone Australia/Sydney --currency AUD
-cargo run -- settings-link example-store.myshopify.com
+cargo run -- shop add "Example Store" --timezone Australia/Sydney --currency AUD
+cargo run -- settings-link "Example Store"
 ```
 
-The second command prints a link to the shop's settings page.
+The second command prints a link to the shop's settings page. Every command
+names a shop by its name. Capitals do not matter.
 
 ## So a device can reach it
 
@@ -48,7 +48,7 @@ In a second terminal:
 
 ```bash
 ipconfig getifaddr en0
-cargo run -- device register AA:BB:CC:DD:EE:FF example-store.myshopify.com
+cargo run -- device register AA:BB:CC:DD:EE:FF "Example Store"
 ```
 
 The first prints the Mac's address, for example `192.168.1.23`. The device's

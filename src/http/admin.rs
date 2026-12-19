@@ -271,11 +271,7 @@ pub async fn page_html(state: &AppState) -> Result<Html<String>> {
         let d = &r.device;
         let shop = match (&r.shop, d.state) {
             (_, DeviceState::Revoked) => "<span class=\"soft\">revoked</span>".to_string(),
-            (Some(shop), _) => format!(
-                "{}<br><span class=\"soft\">{}</span>",
-                escape(&shop.name),
-                escape(&shop.domain)
-            ),
+            (Some(shop), _) => escape(&shop.name),
             (None, _) => "<span class=\"soft\">no shop</span>".to_string(),
         };
         let seen = match d.last_seen_at {
@@ -334,7 +330,7 @@ pub async fn page_html(state: &AppState) -> Result<Html<String>> {
     }
     body += "</table>";
     if rows.is_empty() {
-        body += "<p class=\"soft\">No devices yet. Register one with <code>device register &lt;device ID&gt; &lt;shop domain&gt;</code>, or with <code>tools/provision.py</code> in the firmware project.</p>";
+        body += "<p class=\"soft\">No devices yet. Register one with <code>device register &lt;device ID&gt; &lt;shop name&gt;</code>, or with <code>tools/provision.py</code> in the firmware project.</p>";
     }
     body += "</div>";
     body += LIVE_SCRIPT;
@@ -355,15 +351,15 @@ pub async fn page(State(state): State<AppState>, headers: HeaderMap) -> AppResul
 pub struct RegisterDevice {
     // The device's ID: its Wi-Fi MAC.
     pub device_id: String,
-    // The shop's domain. The shop must exist already.
+    // The shop's name. The shop must exist already.
     pub shop: String,
 }
 
 #[derive(Serialize)]
 pub struct RegisteredDevice {
     pub device_id: String,
+    // The shop's name, as the server has it.
     pub shop: String,
-    pub shop_name: String,
     // In this reply and nowhere else: the server keeps only its hash.
     pub device_token: String,
     // The device was registered before; its old token no longer works.
@@ -384,8 +380,7 @@ pub async fn register_device(State(state): State<AppState>, headers: HeaderMap, 
         StatusCode::CREATED,
         Json(RegisteredDevice {
             device_id: done.device.mac,
-            shop: done.shop.domain,
-            shop_name: done.shop.name,
+            shop: done.shop.name,
             device_token: done.token,
             replaced: done.replaced,
         }),

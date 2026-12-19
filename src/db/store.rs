@@ -237,9 +237,7 @@ mod tests {
 
     async fn setup() -> (SqlitePool, i64) {
         let pool = db::open(":memory:").await.unwrap();
-        let shop = shops::add(&pool, "a.myshopify.com", "A", "UTC", "USD")
-            .await
-            .unwrap();
+        let shop = shops::add(&pool, "A", "UTC", "USD").await.unwrap();
         (pool, shop.id)
     }
 

@@ -14,16 +14,18 @@ is run at the bench with the device plugged in.
 A device never registers itself. Step 2 is the only way one is added, and it
 ties the unit to this shop from its first wake-up.
 
-- [ ] **1. Add the shop.** Use its Shopify domain, the name it trades under,
-      its own time zone and its currency.
+- [ ] **1. Add the shop.** Use the name it trades under, its own time zone
+      and its currency.
 
       ```bash
-      pulseboardserver shop add tidebreak-outfitters.myshopify.com \
-          --name "Tidebreak Outfitters" --timezone America/New_York --currency USD
+      pulseboardserver shop add "Tidebreak Outfitters" \
+          --timezone America/New_York --currency USD
       ```
 
       The name is printed on every screen's footer, so a box sent to the
-      wrong shop is obvious. The time zone decides what "today" means.
+      wrong shop is obvious. It is also how every command below says which
+      shop it means, so no two shops can share one. Capitals do not matter
+      when you type it. The time zone decides what "today" means.
 
 - [ ] **2. Register each unit with the shop.** In the firmware project, once
       per device:
@@ -32,7 +34,7 @@ ties the unit to this shop from its first wake-up.
       export PULSEBOARD_ADMIN_TOKEN=...      # the server's admin token
       python3 tools/provision.py --port /dev/cu.usbmodem101 \
           --server https://api.pulseboard.example \
-          --shop tidebreak-outfitters.myshopify.com
+          --shop "Tidebreak Outfitters"
       ```
 
       It reads the device's ID, registers it for the shop on the server, and
@@ -48,7 +50,7 @@ ties the unit to this shop from its first wake-up.
       token it prints, which is shown once:
 
       ```bash
-      pulseboardserver device register AA:BB:CC:DD:EE:FF tidebreak-outfitters.myshopify.com
+      pulseboardserver device register AA:BB:CC:DD:EE:FF "Tidebreak Outfitters"
       python3 tools/provision.py --port /dev/cu.usbmodem101 \
           --server https://api.pulseboard.example --token <the token>
       ```
@@ -65,7 +67,7 @@ ties the unit to this shop from its first wake-up.
 - [ ] **4. Look at the screens before boxing.**
 
       ```bash
-      pulseboardserver render-previews --shop tidebreak-outfitters.myshopify.com --out previews
+      pulseboardserver render-previews --shop "Tidebreak Outfitters" --out previews
       ```
 
       Open `previews/contact_sheet.png`. Check the store name in the footer
@@ -78,7 +80,7 @@ ties the unit to this shop from its first wake-up.
 - [ ] **5. Make the settings link** and keep it for the welcome email:
 
       ```bash
-      pulseboardserver settings-link tidebreak-outfitters.myshopify.com
+      pulseboardserver settings-link "Tidebreak Outfitters"
       ```
 
 - [ ] **6. Box it** with the card below, a USB-C cable, and the stand.
@@ -96,7 +98,7 @@ pulseboardserver device swap <old device ID> <new device ID>
 The new unit takes over where the old one was. The old one stops working.
 
 To send a unit to a different shop, `pulseboardserver device assign <device
-ID> <shop domain>` moves it and keeps its token: nothing to do at the bench.
+ID> <shop name>` moves it and keeps its token: nothing to do at the bench.
 `device revoke <device ID>` stops a lost unit. It then shows "Needs our
 help" and can only come back by being registered again. It stays on
 `/admin`, marked "revoked", until it is registered again or taken off the
@@ -130,8 +132,8 @@ A change shows on the device at its next update, within about ten minutes.
 If a link leaks, revoke it and send a new one:
 
 ```bash
-pulseboardserver settings-link tidebreak-outfitters.myshopify.com --revoke
-pulseboardserver settings-link tidebreak-outfitters.myshopify.com
+pulseboardserver settings-link "Tidebreak Outfitters" --revoke
+pulseboardserver settings-link "Tidebreak Outfitters"
 ```
 
 ## The card in the box

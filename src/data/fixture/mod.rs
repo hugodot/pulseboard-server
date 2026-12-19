@@ -109,7 +109,6 @@ impl Warehouse for FixtureWarehouse {
 pub fn example_shop() -> Shop {
     Shop {
         id: 1,
-        domain: "tidebreak-outfitters.myshopify.com".into(),
         name: "Tidebreak Outfitters".into(),
         timezone: chrono_tz::America::New_York,
         currency: "USD".into(),

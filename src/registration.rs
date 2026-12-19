@@ -22,18 +22,18 @@ pub struct Registration {
     pub replaced: bool,
 }
 
-// Register the device with ID `device_id` (its Wi-Fi MAC) for the shop at
-// `shop_domain`. The shop must exist already.
-pub async fn register(state: &AppState, device_id: &str, shop_domain: &str) -> Result<Registration> {
+// Register the device with ID `device_id` (its Wi-Fi MAC) for the shop
+// called `shop_name`. The shop must exist already.
+pub async fn register(state: &AppState, device_id: &str, shop_name: &str) -> Result<Registration> {
     // Check the ID before the shop, so a typo in either is named exactly.
     let mac = devices::normalize_mac(device_id)?;
-    let shop = shops::require(&state.db, shop_domain).await?;
+    let shop = shops::require(&state.db, shop_name).await?;
     let new = devices::register(&state.db, &mac, shop.id).await?;
     // Have the shop's numbers ready before the device first asks.
     refresher::refresh_shop(state, &shop, false).await;
     tracing::info!(
         mac = %new.device.mac,
-        shop = %shop.domain,
+        shop = %shop.name,
         replaced = new.replaced,
         "registered a device"
     );

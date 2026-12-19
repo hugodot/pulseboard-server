@@ -18,15 +18,15 @@ Pulseboard server
   pulseboardserver                       run the server
   pulseboardserver <command>             run one admin command, then exit
 
-Shops
-  shop add <domain> --name <name> --timezone <IANA zone> --currency <code>
-  shop edit <domain> [--name <name>] [--timezone <zone>] [--currency <code>] [--rollout on|off]
+Shops (a shop is named by its name, like Tidebreak Outfitters; capitals do not matter)
+  shop add <name> --timezone <IANA zone> --currency <code>
+  shop edit <name> [--name <new name>] [--timezone <zone>] [--currency <code>] [--rollout on|off]
   shop list
 
 Devices (a device is named by its ID, like AA:BB:CC:DD:EE:FF)
-  device register <device> <shop domain> register a unit with a shop and print its token, once
+  device register <device> <shop name>   register a unit with a shop and print its token, once
   device list
-  device assign <device> <shop domain>   move a registered unit to another shop
+  device assign <device> <shop name>     move a registered unit to another shop
   device swap <old device> <new device>  replace a broken unit
   device revoke <device>                 stop a unit's token working
   device remove <device>                 take a revoked unit off the list, with its check-in history
@@ -37,10 +37,10 @@ on the device with tools/provision.py in the firmware project. That tool can
 also register the device by itself, through this server.
 
 Settings and checks
-  settings-link <shop domain>            print a new link to the shop's settings page
-  settings-link <shop domain> --revoke   stop all of the shop's links working
+  settings-link <shop name>              print a new link to the shop's settings page
+  settings-link <shop name> --revoke     stop all of the shop's links working
   status                                 every device: last check-in, battery, data
-  render-previews [--shop <domain>] [--out <folder>]
+  render-previews [--shop <name>] [--out <folder>]
                                          write every screen as a PNG (default folder: previews)
   backup <file>                          copy the database to a new file, safely, while the server runs
 
@@ -78,6 +78,19 @@ fn on_off(text: &str) -> Result<bool> {
     }
 }
 
+// A shop's name: every argument from `i` on. A name of several words can be
+// typed with or without quotes. The command's own options are taken out
+// before this is called, so one still here is a mistake, not part of a name.
+fn shop_name(args: &[String], i: usize) -> Result<String> {
+    need(args, i, "the shop's name")?;
+    if let Some(option) = args[i..].iter().find(|a| a.starts_with("--")) {
+        return Err(invalid(format!(
+            "{option} is not an option of this command"
+        )));
+    }
+    Ok(args[i..].join(" "))
+}
+
 fn need<'a>(args: &'a [String], i: usize, what: &str) -> Result<&'a str> {
     args.get(i).map(String::as_str).ok_or_else(|| {
         invalid(format!(
@@ -100,34 +113,37 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
         ("help", _) | ("--help", _) | ("-h", _) => out.push_str(USAGE),
 
         ("shop", "add") => {
-            let name = take_flag(&mut args, "--name")?;
+            // The command as it was when a shop had a domain.
+            if take_flag(&mut args, "--name")?.is_some() {
+                return Err(invalid(
+                    "a shop has no domain any more, and its name comes first. Use: shop add <name> --timezone <zone> --currency <code>",
+                ));
+            }
             let timezone = take_flag(&mut args, "--timezone")?;
             let currency = take_flag(&mut args, "--currency")?;
-            let domain = need(&args, 2, "the shop's domain")?;
-            let name = name.ok_or_else(|| invalid("--name is needed: the store's name as shown on the device"))?;
+            let name = shop_name(&args, 2)?;
             let timezone = timezone.ok_or_else(|| invalid("--timezone is needed, like America/New_York"))?;
             let currency = currency.ok_or_else(|| invalid("--currency is needed, like USD"))?;
-            let shop = shops::add(&state.db, domain, &name, &timezone, &currency).await?;
+            let shop = shops::add(&state.db, &name, &timezone, &currency).await?;
             say!(
-                "Added {} ({}), {}, {}.",
+                "Added {}, {}, {}.",
                 shop.name,
-                shop.domain,
                 shop.timezone.name(),
                 shop.currency
             );
         }
         ("shop", "edit") => {
-            let name = take_flag(&mut args, "--name")?;
+            let new_name = take_flag(&mut args, "--name")?;
             let timezone = take_flag(&mut args, "--timezone")?;
             let currency = take_flag(&mut args, "--currency")?;
             let rollout = take_flag(&mut args, "--rollout")?
                 .map(|v| on_off(&v))
                 .transpose()?;
-            let domain = need(&args, 2, "the shop's domain")?;
+            let name = shop_name(&args, 2)?;
             let shop = shops::edit(
                 &state.db,
-                domain,
-                name.as_deref(),
+                &name,
+                new_name.as_deref(),
                 timezone.as_deref(),
                 currency.as_deref(),
                 rollout,
@@ -136,9 +152,8 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
             // A new time zone or currency changes the numbers.
             refresher::refresh_shop(state, &shop, true).await;
             say!(
-                "{} ({}), {}, {}, firmware rollout {}.",
+                "{}, {}, {}, firmware rollout {}.",
                 shop.name,
-                shop.domain,
                 shop.timezone.name(),
                 shop.currency,
                 if shop.ota_rollout { "on" } else { "off" }
@@ -156,8 +171,7 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
                     .filter(|d| d.shop_id == Some(shop.id) && d.state != DeviceState::Revoked)
                     .count();
                 say!(
-                    "{}  {}  {}  {}  {count} device{}",
-                    shop.domain,
+                    "{}  {}  {}  {count} device{}",
                     shop.name,
                     shop.timezone.name(),
                     shop.currency,
@@ -168,14 +182,9 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
 
         ("device", "register") => {
             let device_id = need(&args, 2, "the device's ID")?;
-            let domain = need(&args, 3, "the shop's domain")?;
-            let done = registration::register(state, device_id, domain).await?;
-            say!(
-                "Registered {} for {} ({}).",
-                done.device.mac,
-                done.shop.name,
-                done.shop.domain
-            );
+            let name = shop_name(&args, 3)?;
+            let done = registration::register(state, device_id, &name).await?;
+            say!("Registered {} for {}.", done.device.mac, done.shop.name);
             if done.replaced {
                 say!("It was registered before. Its old token no longer works.");
             }
@@ -194,7 +203,7 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
         ("device", "list") => {
             let rows = admin::statuses(state).await?;
             if rows.is_empty() {
-                say!("No devices yet. Register one with: device register <device ID> <shop domain>");
+                say!("No devices yet. Register one with: device register <device ID> <shop name>");
             }
             for r in rows {
                 let d = &r.device;
@@ -204,14 +213,14 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
                     d.state.label(),
                     r.shop
                         .as_ref()
-                        .map(|s| s.domain.as_str())
+                        .map(|s| s.name.as_str())
                         .unwrap_or("no shop")
                 );
             }
         }
         ("device", "assign") => {
             let device = devices::find(&state.db, need(&args, 2, "the device")?).await?;
-            let shop = shops::require(&state.db, need(&args, 3, "the shop's domain")?).await?;
+            let shop = shops::require(&state.db, &shop_name(&args, 3)?).await?;
             if device.state == DeviceState::Revoked {
                 return Err(invalid(format!(
                     "{} is revoked. Register it again with: device register",
@@ -269,21 +278,21 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
 
         ("settings-link", _) => {
             let revoke = take_switch(&mut args, "--revoke");
-            let shop = shops::require(&state.db, need(&args, 1, "the shop's domain")?).await?;
+            let shop = shops::require(&state.db, &shop_name(&args, 1)?).await?;
             if revoke {
                 let n = store::revoke_settings_links(&state.db, shop.id).await?;
                 say!(
                     "Revoked {n} link{} for {}.",
                     if n == 1 { "" } else { "s" },
-                    shop.domain
+                    shop.name
                 );
             } else {
                 let link = store::create_settings_link(&state.db, shop.id).await?;
                 say!("{}/s/{link}", state.config.public_url);
                 say!(
-                    "Anyone with this link can change {}'s settings. Revoke it with: settings-link {} --revoke",
+                    "Anyone with this link can change {}'s settings. Revoke it with: settings-link \"{}\" --revoke",
                     shop.name,
-                    shop.domain
+                    shop.name
                 );
             }
         }
@@ -313,7 +322,7 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
                     d.mac,
                     r.shop
                         .as_ref()
-                        .map(|s| s.domain.as_str())
+                        .map(|s| s.name.as_str())
                         .unwrap_or(d.state.label()),
                     if r.is_silent { " (SILENT)" } else { "" },
                     d.last
@@ -335,7 +344,7 @@ pub async fn run(state: &AppState, args: &[String]) -> Result<String> {
         ("render-previews", _) => {
             let folder = take_flag(&mut args, "--out")?.unwrap_or_else(|| "previews".into());
             let screens = match take_flag(&mut args, "--shop")? {
-                Some(domain) => previews::shop_screens(state, &shops::require(&state.db, &domain).await?).await?,
+                Some(name) => previews::shop_screens(state, &shops::require(&state.db, &name).await?).await?,
                 None => previews::example_screens(state).await?,
             };
             let files = previews::write(Path::new(&folder), screens)?;
@@ -378,10 +387,10 @@ mod tests {
     fn flags_are_taken_out_of_the_arguments() {
         let mut args: Vec<String> = [
             "shop",
-            "add",
+            "edit",
             "--name",
             "Tidebreak Outfitters",
-            "a.myshopify.com",
+            "Tidebreak",
         ]
         .map(String::from)
         .to_vec();
@@ -389,9 +398,37 @@ mod tests {
             take_flag(&mut args, "--name").unwrap().as_deref(),
             Some("Tidebreak Outfitters")
         );
-        assert_eq!(args, ["shop", "add", "a.myshopify.com"]);
+        assert_eq!(args, ["shop", "edit", "Tidebreak"]);
         assert_eq!(take_flag(&mut args, "--currency").unwrap(), None);
         let mut args: Vec<String> = ["shop", "add", "--name"].map(String::from).to_vec();
         assert!(take_flag(&mut args, "--name").is_err());
+    }
+
+    #[test]
+    fn a_shops_name_is_every_word_that_is_left() {
+        let quoted: Vec<String> = ["settings-link", "Tidebreak Outfitters"]
+            .map(String::from)
+            .to_vec();
+        let bare: Vec<String> = ["settings-link", "Tidebreak", "Outfitters"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(shop_name(&quoted, 1).unwrap(), "Tidebreak Outfitters");
+        assert_eq!(shop_name(&bare, 1).unwrap(), "Tidebreak Outfitters");
+        assert!(
+            shop_name(&bare[..1], 1)
+                .unwrap_err()
+                .to_string()
+                .contains("the shop's name")
+        );
+        // A mistyped option is not taken for part of the name.
+        let typo: Vec<String> = ["settings-link", "Tidebreak", "--revok"]
+            .map(String::from)
+            .to_vec();
+        assert!(
+            shop_name(&typo, 1)
+                .unwrap_err()
+                .to_string()
+                .contains("--revok is not an option")
+        );
     }
 }

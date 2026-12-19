@@ -19,7 +19,7 @@ use pulseboardserver::settings::Settings;
 use pulseboardserver::state::AppState;
 use pulseboardserver::{cli, http, refresher, show};
 
-const SHOP: &str = "tidebreak-outfitters.myshopify.com";
+const SHOP: &str = "Tidebreak Outfitters";
 const MAC: &str = "AA:BB:CC:DD:EE:01";
 
 fn at(text: &str) -> DateTime<Utc> {
@@ -64,15 +64,9 @@ impl Server {
         };
         let pool = db::open(":memory:").await.unwrap();
         let state = AppState::assemble(config, pool, warehouse, Arc::new(clock.clone()));
-        shops::add(
-            &state.db,
-            SHOP,
-            "Tidebreak Outfitters",
-            "America/New_York",
-            "USD",
-        )
-        .await
-        .unwrap();
+        shops::add(&state.db, SHOP, "America/New_York", "USD")
+            .await
+            .unwrap();
         // The test shop is an existing shop with a list of its own, which it
         // keeps: Late orders first, not the order a new shop starts with.
         let shop = shops::require(&state.db, SHOP).await.unwrap();
@@ -126,9 +120,7 @@ impl Server {
         .await
         .unwrap();
         assert!(
-            out.starts_with(&format!(
-                "Registered {MAC} for Tidebreak Outfitters ({SHOP})."
-            )),
+            out.starts_with(&format!("Registered {MAC} for {SHOP}.")),
             "{out}"
         );
         token_in(&out)
@@ -946,7 +938,7 @@ async fn the_bench_tool_registers_a_device_with_a_business() {
     let reply: serde_json::Value = reply.json().await.unwrap();
     assert_eq!(reply["device_id"], MAC);
     assert_eq!(reply["shop"], SHOP);
-    assert_eq!(reply["shop_name"], "Tidebreak Outfitters");
+    assert!(reply.get("shop_name").is_none());
     assert_eq!(reply["replaced"], false);
     let token = reply["device_token"].as_str().unwrap().to_string();
     assert_eq!(token.len(), 64);
@@ -1018,12 +1010,12 @@ async fn the_bench_tool_registers_a_device_with_a_business() {
     // Mistakes are named, and register nothing.
     let bad = post(
         Some("admin-test-token"),
-        serde_json::json!({ "device_id": "AA:BB:CC:DD:EE:02", "shop": "nobody.myshopify.com" }),
+        serde_json::json!({ "device_id": "AA:BB:CC:DD:EE:02", "shop": "Nobody We Know" }),
     )
     .await
     .unwrap();
     assert_eq!(bad.status(), 400);
-    assert!(bad.text().await.unwrap().contains("nobody.myshopify.com"));
+    assert!(bad.text().await.unwrap().contains("Nobody We Know"));
     let bad = post(
         Some("admin-test-token"),
         serde_json::json!({ "device_id": "the one on my desk", "shop": SHOP }),
@@ -1610,12 +1602,12 @@ async fn the_admin_commands_cover_a_units_whole_life() {
         async move { cli::run(&state, &args).await }
     };
 
+    // A shop's name is typed with quotes or without: here, without.
     let out = run(&[
         "shop",
         "add",
-        "second.myshopify.com",
-        "--name",
-        "Second Shop",
+        "Second",
+        "Shop",
         "--timezone",
         "Australia/Sydney",
         "--currency",
@@ -1623,21 +1615,52 @@ async fn the_admin_commands_cover_a_units_whole_life() {
     ])
     .await
     .unwrap();
+    assert_eq!(out, "Added Second Shop, Australia/Sydney, AUD.\n");
     assert!(
-        out.contains("Second Shop") && out.contains("Australia/Sydney"),
-        "{out}"
-    );
-    assert!(
-        run(&["shop", "add", "third.myshopify.com", "--name", "Third"])
+        run(&["shop", "add", "Third"])
             .await
             .unwrap_err()
             .to_string()
             .contains("--timezone")
     );
+    // No two shops share a name, whatever its capitals.
+    assert!(
+        run(&[
+            "shop",
+            "add",
+            "second shop",
+            "--timezone",
+            "UTC",
+            "--currency",
+            "USD"
+        ])
+        .await
+        .unwrap_err()
+        .to_string()
+        .contains("already a shop called Second Shop")
+    );
+    // The command as it was when a shop had a domain says what changed.
+    assert!(
+        run(&[
+            "shop",
+            "add",
+            "third.myshopify.com",
+            "--name",
+            "Third",
+            "--timezone",
+            "UTC",
+            "--currency",
+            "USD"
+        ])
+        .await
+        .unwrap_err()
+        .to_string()
+        .contains("shop add <name>")
+    );
     let out = run(&[
         "shop",
         "edit",
-        "second.myshopify.com",
+        "second shop",
         "--currency",
         "NZD",
         "--rollout",
@@ -1645,10 +1668,13 @@ async fn the_admin_commands_cover_a_units_whole_life() {
     ])
     .await
     .unwrap();
-    assert!(out.contains("NZD") && out.contains("rollout on"), "{out}");
+    assert!(
+        out.starts_with("Second Shop, ") && out.contains("NZD") && out.contains("rollout on"),
+        "{out}"
+    );
     let out = run(&["shop", "list"]).await.unwrap();
     assert!(
-        out.contains(SHOP) && out.contains("second.myshopify.com") && out.contains("0 devices"),
+        out.contains("Second Shop  Australia/Sydney  NZD  0 devices") && out.contains("Tidebreak Outfitters  America/New_York  USD  0 devices") && !out.contains("myshopify"),
         "{out}"
     );
 
@@ -1672,19 +1698,14 @@ async fn the_admin_commands_cover_a_units_whole_life() {
             .await
             .unwrap_err()
             .to_string()
-            .contains("the shop's domain")
+            .contains("the shop's name")
     );
     assert!(
-        run(&[
-            "device",
-            "register",
-            "AA:BB:CC:DD:EE:03",
-            "nobody.myshopify.com"
-        ])
-        .await
-        .unwrap_err()
-        .to_string()
-        .contains("no shop called nobody.myshopify.com")
+        run(&["device", "register", "AA:BB:CC:DD:EE:03", "Nobody"])
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("no shop called Nobody")
     );
     assert!(
         run(&["device", "register", "K7Q-2MX", SHOP])
@@ -1704,14 +1725,9 @@ async fn the_admin_commands_cover_a_units_whole_life() {
     assert!(!stored.contains(&first) && !stored.contains(&second));
 
     // Unit 02 moves to the second shop and keeps its token.
-    let out = run(&[
-        "device",
-        "assign",
-        "AA:BB:CC:DD:EE:02",
-        "second.myshopify.com",
-    ])
-    .await
-    .unwrap();
+    let out = run(&["device", "assign", "AA:BB:CC:DD:EE:02", "Second Shop"])
+        .await
+        .unwrap();
     assert!(out.contains("now shows Second Shop"), "{out}");
     assert_eq!(
         server.wake(&second, "boot", None, "0.4.0").await.status(),

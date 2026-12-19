@@ -55,7 +55,7 @@ pub async fn refresh_warehouse(state: &AppState, shop: &Shop, force: bool) -> Re
     }
     .await;
     if let Err(error) = &result {
-        tracing::warn!(shop = %shop.domain, source = "warehouse", %error, "refresh failed");
+        tracing::warn!(shop = %shop.name, source = "warehouse", %error, "refresh failed");
         store::source_failed(&state.db, shop.id, "warehouse", &error.to_string(), now).await?;
     }
     result
@@ -66,7 +66,7 @@ pub async fn refresh_warehouse(state: &AppState, shop: &Shop, force: bool) -> Re
 // last good numbers stay.
 pub async fn refresh_shop(state: &AppState, shop: &Shop, force: bool) {
     if let Err(error) = refresh_warehouse(state, shop, force).await {
-        tracing::warn!(shop = %shop.domain, source = "warehouse", %error, "refresh failed");
+        tracing::warn!(shop = %shop.name, source = "warehouse", %error, "refresh failed");
     }
 }
 
@@ -93,7 +93,7 @@ async fn shop_loop(state: AppState, shop_id: i64) {
         };
         // `refresh_warehouse` has already logged and recorded a failure.
         if let Err(error) = refresh_warehouse(&state, &shop, false).await {
-            tracing::debug!(shop = %shop.domain, %error, "warehouse poll failed");
+            tracing::debug!(shop = %shop.name, %error, "warehouse poll failed");
         }
         tokio::time::sleep(WAREHOUSE_POLL).await;
     }
