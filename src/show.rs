@@ -26,14 +26,30 @@ pub async fn available(state: &AppState, shop: &Shop, settings: &Settings) -> Re
         .collect())
 }
 
-// The footer for a shop's screen whose numbers were built at `built`.
-pub fn frame(shop: &Shop, built: DateTime<Utc>) -> Frame {
+// The footer for a shop's screen: its name, and `updated` as the UPDATED
+// time, in the shop's own time zone.
+pub fn frame(shop: &Shop, updated: DateTime<Utc>) -> Frame {
     Frame {
         store: Some(shop.name.clone()),
-        updated: built
+        updated: updated
             .with_timezone(&shop.timezone)
             .format("%H:%M")
             .to_string(),
+    }
+}
+
+// The time a screen's footer gives as UPDATED.
+//
+// For a shop's own numbers it is when the warehouse last rebuilt them. The
+// example store's numbers are one fixed moment, 14:30, and are never
+// rebuilt, so that time would never move. A screen of example data says
+// when it was drawn instead, which is when the device fetched it (Hugo,
+// 19 Dec 2026). That moves, and it shows when a unit was last online.
+pub fn updated_at(state: &AppState, snapshot: &Snapshot, now: DateTime<Utc>) -> DateTime<Utc> {
+    if state.warehouse.is_example() {
+        now
+    } else {
+        snapshot.build_time
     }
 }
 
@@ -45,7 +61,7 @@ pub fn is_delayed(state: &AppState, snapshot: &Snapshot, now: DateTime<Utc>) -> 
 // Draw one data screen for a shop from its snapshot. Returns the name to
 // record for it: the screen's key, or `data_delayed`.
 pub fn draw(state: &AppState, shop: &Shop, settings: &Settings, snapshot: &Snapshot, now: DateTime<Utc>) -> (String, Canvas) {
-    let frame = frame(shop, snapshot.build_time);
+    let frame = frame(shop, updated_at(state, snapshot, now));
     if is_delayed(state, snapshot, now) {
         let last = snapshot
             .build_time

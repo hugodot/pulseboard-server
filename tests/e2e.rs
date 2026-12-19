@@ -1857,3 +1857,72 @@ async fn previews_write_every_screen_and_a_contact_sheet() {
     assert!(out.contains("12 files"), "{out}");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+// The UPDATED time in the footer. A shop's own numbers say when the
+// warehouse last rebuilt them. The example store's numbers are one fixed
+// moment and are never rebuilt, so a device on example data is told when
+// its screens were fetched instead: a time that moves.
+#[tokio::test]
+async fn example_data_says_when_it_was_fetched() {
+    // The screens a device should hold, each with this UPDATED time.
+    async fn held(server: &Server, updated: &str) -> Vec<u8> {
+        let shop = server.shop().await;
+        let settings = shops::settings(&server.state.db, shop.id).await.unwrap();
+        let frame = Frame {
+            store: Some(shop.name.clone()),
+            updated: updated.into(),
+        };
+        let mut all = Vec::new();
+        for kind in settings.screens.iter().take(5) {
+            let snapshot = store::snapshot(&server.state.db, shop.id, *kind)
+                .await
+                .unwrap()
+                .unwrap();
+            all.extend(screens::render(&snapshot.data, &frame, &settings.thresholds).into_screen());
+        }
+        all
+    }
+
+    for example in [true, false] {
+        let server = Server::start(Config::for_tests(), example).await;
+        let token = server.register_unit().await;
+        // The first wake is the Hello screen. The next brings the screens.
+        let r = server.fetch(&token, "boot", None, Some(8), None).await;
+        assert_eq!(r.status(), 200);
+
+        // The server's clock reads 14:30, which is also the moment the
+        // example numbers are for. Either way the footer says 14:30.
+        let r = server.fetch(&token, "timer", None, Some(8), Some(0)).await;
+        assert_eq!(r.status(), 200);
+        let etag = header(&r, "etag").to_string();
+        let batch = r.bytes().await.unwrap();
+        assert_eq!(batch.len(), 75_000);
+        assert!(
+            batch.to_vec() == held(&server, "14:30").await,
+            "example {example}: at 14:30"
+        );
+
+        // Fifty minutes later the device comes back for fresh numbers.
+        server
+            .clock
+            .set(seed::now(chrono_tz::America::New_York) + Duration::minutes(50));
+        let r = server
+            .fetch(&token, "timer", Some(&etag), Some(8), Some(0))
+            .await;
+        if example {
+            // Example data: the same numbers, drawn again, and every one of
+            // the five says 15:20.
+            assert_eq!(r.status(), 200);
+            let batch = r.bytes().await.unwrap();
+            assert!(
+                batch.to_vec() == held(&server, "15:20").await,
+                "example data at 15:20"
+            );
+            assert!(batch.to_vec() != held(&server, "14:30").await);
+        } else {
+            // A shop's own numbers have not been rebuilt since 14:30, so
+            // there is nothing new to send.
+            assert_eq!(r.status(), 304);
+        }
+    }
+}
